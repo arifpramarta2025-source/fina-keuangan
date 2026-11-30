@@ -23,13 +23,14 @@ import { formatIDR, formatDateIndo } from '../utils/constants';
 import { formatMonthYear } from '../utils/transactionWindow';
 import { TransactionCard } from './TransactionCard';
 import { DayHeader } from './DayHeader';
+import { DayDetailModal } from './DayDetailModal';
 import { groupByDate } from '../utils/dateGroups';
 import { ActivityLogView } from './ActivityLogView';
 import { MEMBERS, recordedBy } from '../utils/members';
 
 interface TransactionsViewProps {
   transactions: Transaction[];
-  onOpenManualModal: (tx?: Transaction) => void;
+  onOpenManualModal: (tx?: Transaction, preset?: { date: string; type: TransactionType }) => void;
   onOpenSmartText: () => void;
   onOpenReceiptScanner: () => void;
   onSelectTransactionForDetail: (tx: Transaction) => void;
@@ -61,6 +62,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
   ledgerId,
 }) => {
   const [isLogOpen, setIsLogOpen] = useState(false);
+  const [openDay, setOpenDay] = useState<string | null>(null);
   const [recorderFilter, setRecorderFilter] = useState('all');
   const categories = useCategories();
   const [isExporting, setIsExporting] = useState(false);
@@ -461,7 +463,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
               <div className="min-[900px]:hidden space-y-5">
                 {dateGroups.map((group) => (
                   <section key={group.date} aria-label={`Transaksi ${formatDateIndo(group.date)}`}>
-                    <DayHeader group={group} />
+                    <DayHeader group={group} onOpen={setOpenDay} />
                     <ul className="mt-3 px-1 divide-y divide-slate-100">
                       {group.transactions.map((tx) => (
                         <TransactionCard
@@ -520,7 +522,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                           scope="rowgroup"
                           className={`${index === 0 ? 'pt-1' : 'pt-5'} pb-2 font-normal text-left normal-case tracking-normal`}
                         >
-                          <DayHeader group={group} />
+                          <DayHeader group={group} onOpen={setOpenDay} />
                         </th>
                       </tr>
                       {group.transactions.map((tx) => renderRow(tx, false))}
@@ -536,6 +538,17 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
           </>
         )}
       </div>
+      {openDay && (
+        <DayDetailModal
+          date={openDay}
+          transactions={transactions}
+          onClose={() => setOpenDay(null)}
+          onAdd={(date, type) => onOpenManualModal(undefined, { date, type })}
+          onEdit={(tx) => onOpenManualModal(tx)}
+          onDelete={confirmDelete}
+          onViewDetail={onSelectTransactionForDetail}
+        />
+      )}
     </div>
   );
 };

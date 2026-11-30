@@ -33,7 +33,7 @@ import { ReceiptScannerModal } from './components/ReceiptScannerModal';
 import { ManualTransactionModal } from './components/ManualTransactionModal';
 import { ReceiptDetailModal } from './components/ReceiptDetailModal';
 import { InstallGuideModal } from './components/InstallGuideModal';
-import { Transaction, BudgetSettings } from './types';
+import { Transaction, TransactionType, BudgetSettings } from './types';
 import { calculateSummary, exportTransactionsCSV } from './utils/storage';
 import { getLocalMonthKey } from './utils/constants';
 import {
@@ -67,6 +67,9 @@ export default function App() {
   const [isManualModalOpen, setIsManualModalOpen] = useState(false);
   const [isInstallGuideOpen, setIsInstallGuideOpen] = useState(false);
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
+  const [manualPreset, setManualPreset] = useState<{ date: string; type: TransactionType } | null>(
+    null
+  );
   const [selectedReceiptDetail, setSelectedReceiptDetail] = useState<Transaction | null>(null);
 
   const [ledger, setLedger] = useState<LedgerLookup | null>(null);
@@ -279,8 +282,12 @@ export default function App() {
     }
   };
 
-  const handleOpenManualModal = (txToEdit?: Transaction) => {
+  const handleOpenManualModal = (
+    txToEdit?: Transaction,
+    preset?: { date: string; type: TransactionType }
+  ) => {
     setEditingTransaction(txToEdit || null);
+    setManualPreset(txToEdit ? null : preset || null);
     setIsManualModalOpen(true);
   };
 
@@ -484,9 +491,11 @@ export default function App() {
           onClose={() => {
             setIsManualModalOpen(false);
             setEditingTransaction(null);
+            setManualPreset(null);
           }}
           onSave={handleSaveTransaction}
           initialTransaction={editingTransaction}
+          preset={manualPreset}
         />
 
         <ReceiptDetailModal

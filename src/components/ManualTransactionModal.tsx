@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { X, PlusCircle, Check } from 'lucide-react';
-import { Transaction } from '../types';
+import { Transaction, TransactionType } from '../types';
 import { getLocalDateString } from '../utils/constants';
+import { formatDayTitle } from '../utils/dateGroups';
 import { useCategories } from '../hooks/useCategories';
 import { defaultCategory } from '../utils/categories';
 import { TransactionFields, TransactionFieldValues } from './TransactionFields';
@@ -11,6 +12,8 @@ interface ManualTransactionModalProps {
   onClose: () => void;
   onSave: (transaction: Omit<Transaction, 'id' | 'createdAt'>, editId?: string) => Promise<void>;
   initialTransaction?: Transaction | null;
+  /** A new transaction started from a day's page: its date and type are already known. */
+  preset?: { date: string; type: TransactionType } | null;
 }
 
 export const ManualTransactionModal: React.FC<ManualTransactionModalProps> = ({
@@ -18,19 +21,23 @@ export const ManualTransactionModal: React.FC<ManualTransactionModalProps> = ({
   onClose,
   onSave,
   initialTransaction,
+  preset,
 }) => {
   const categories = useCategories();
-  const emptyFields = (): TransactionFieldValues => ({
-    type: 'expense',
-    amount: 0,
-    merchant: '',
-    category: defaultCategory(categories, 'expense'),
-    subCategory: '',
-    date: getLocalDateString(),
-    paymentMethod: 'QRIS / E-Wallet',
-    budgetClassification: 'needs',
-    notes: '',
-  });
+  const emptyFields = (): TransactionFieldValues => {
+    const type = preset?.type ?? 'expense';
+    return {
+      type,
+      amount: 0,
+      merchant: '',
+      category: defaultCategory(categories, type),
+      subCategory: '',
+      date: preset?.date ?? getLocalDateString(),
+      paymentMethod: 'QRIS / E-Wallet',
+      budgetClassification: type === 'income' ? 'savings' : 'needs',
+      notes: '',
+    };
+  };
 
   const [fields, setFields] = useState<TransactionFieldValues>(emptyFields);
   const [isSaving, setIsSaving] = useState(false);
@@ -56,7 +63,7 @@ export const ManualTransactionModal: React.FC<ManualTransactionModalProps> = ({
           }
         : emptyFields()
     );
-  }, [initialTransaction, isOpen, categories]);
+  }, [initialTransaction, preset, isOpen, categories]);
 
   // Adjust default category on type toggle
   const handleTypeChange = (newType: 'income' | 'expense') => {
@@ -110,11 +117,17 @@ export const ManualTransactionModal: React.FC<ManualTransactionModalProps> = ({
               <h3 className="font-semibold text-slate-900 text-sm">
                 {initialTransaction ? 'Edit Transaksi' : 'Tambah Transaksi Manual'}
               </h3>
-              <p className="text-xs text-slate-500">Isi rincian transaksi buku kas pribadi Anda</p>
+              <p className="text-xs text-slate-500">
+                {!initialTransaction && preset
+                  ? `Untuk ${formatDayTitle(preset.date)}`
+                  : 'Isi rincian transaksi buku kas pribadi Anda'}
+              </p>
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
+            aria-label="Tutup"
             className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"
           >
             <X className="w-5 h-5" />

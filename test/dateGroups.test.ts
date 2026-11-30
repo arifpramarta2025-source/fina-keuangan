@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Transaction } from '../src/types/index.ts';
-import { describeDay, groupByDate } from '../src/utils/dateGroups.ts';
+import { describeDay, formatDayTitle, groupByDate } from '../src/utils/dateGroups.ts';
 
 const tx = (id: string, date: string, amount: number, type = 'expense') =>
   ({ id, date, amount, type }) as Transaction;
@@ -54,4 +54,9 @@ test('an unreadable date still shows, without a broken heading', () => {
     monthYear: 'rusak',
     relative: '',
   });
+});
+
+test('a day page is titled with the weekday and the full date', () => {
+  assert.equal(formatDayTitle('2026-09-04'), 'Jumat, 4 Sep 2026');
+  assert.equal(formatDayTitle('rusak'), 'rusak');
 });

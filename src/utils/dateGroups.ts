@@ -4,7 +4,7 @@
  */
 
 import type { Transaction } from '../types';
-import { getLocalDateString } from './constants';
+import { formatDateIndo, getLocalDateString } from './constants';
 
 export interface DateGroup {
   date: string;
@@ -62,4 +62,11 @@ export function describeDay(date: string, today: Date = new Date()): DayHeading 
     monthYear: new Intl.DateTimeFormat('id-ID', { month: 'short', year: 'numeric' }).format(value),
     relative,
   };
+}
+
+/** "Senin, 30 Nov 2026": the title of a day's own page. */
+export function formatDayTitle(date: string): string {
+  const { weekday } = describeDay(date);
+  const dated = formatDateIndo(date);
+  return weekday ? `${weekday}, ${dated}` : dated;
 }
