@@ -46,7 +46,7 @@ await a.evaluate(
   tx('lama', 1000)
 );
 await a.getByText(/dari 1 transaksi/).waitFor();
-assert.match(await a.locator('tbody tr').first().innerText(), /Andi/);
+assert.match(await a.locator('tbody tr:has(td)').first().innerText(), /Andi/);
 await addTx(a, 'Warung Andi', 2000);
 const n = await login(N);
 await nav(n, 'Riwayat');
@@ -54,8 +54,8 @@ await n.getByText(/dari 2 transaksi/).waitFor({ timeout: 20000 });
 console.log('sari sees shared ledger');
 await addTx(n, 'Toko Sari', 3000);
 await a.getByText(/dari 3 transaksi/).waitFor({ timeout: 8000 });
-assert.match(await a.locator('tbody tr', { hasText: 'Toko Sari' }).innerText(), /Sari/);
-assert.match(await a.locator('tbody tr', { hasText: 'Warung Andi' }).innerText(), /Andi/);
+assert.match(await a.locator('tbody tr:has(td)', { hasText: 'Toko Sari' }).innerText(), /Sari/);
+assert.match(await a.locator('tbody tr:has(td)', { hasText: 'Warung Andi' }).innerText(), /Andi/);
 console.log('realtime + label ok');
 // filter
 await a.getByLabel('Filter pencatat').selectOption('Sari');
@@ -65,17 +65,17 @@ await a.getByText(/Menampilkan 2 dari 3/).waitFor();
 await a.getByLabel('Filter pencatat').selectOption('all');
 // sari edits andi's, label stays Andi
 await n
-  .locator('tbody tr', { hasText: 'Warung Andi' })
+  .locator('tbody tr:has(td)', { hasText: 'Warung Andi' })
   .locator('button[title="Edit Transaksi"]')
   .click();
 await n.getByPlaceholder('0', { exact: true }).fill('2500');
 await n.locator('button[type=submit]').last().click();
-await a.locator('tbody tr', { hasText: '2.500' }).waitFor({ timeout: 8000 });
-assert.match(await a.locator('tbody tr', { hasText: 'Warung Andi' }).innerText(), /Andi/);
+await a.locator('tbody tr:has(td)', { hasText: '2.500' }).waitFor({ timeout: 8000 });
+assert.match(await a.locator('tbody tr:has(td)', { hasText: 'Warung Andi' }).innerText(), /Andi/);
 // sari deletes old
 n.once('dialog', (d) => d.accept());
 await n
-  .locator('tbody tr', { hasText: 'Warung lama' })
+  .locator('tbody tr:has(td)', { hasText: 'Warung lama' })
   .locator('button[title="Hapus Transaksi"]')
   .click();
 await a.getByText(/dari 2 transaksi/).waitFor({ timeout: 8000 });

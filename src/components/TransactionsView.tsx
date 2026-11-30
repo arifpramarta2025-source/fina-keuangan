@@ -22,6 +22,8 @@ import { allCategoryNames } from '../utils/categories';
 import { formatIDR, formatDateIndo } from '../utils/constants';
 import { formatMonthYear } from '../utils/transactionWindow';
 import { TransactionCard } from './TransactionCard';
+import { DayHeader } from './DayHeader';
+import { groupByDate } from '../utils/dateGroups';
 import { ActivityLogView } from './ActivityLogView';
 import { MEMBERS, recordedBy } from '../utils/members';
 
@@ -124,6 +126,14 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
     sortBy,
   ]);
 
+  // Sorted by date, the list reads like a cash book: one heading per day. Sorted by amount,
+  // days would be scattered, so the list stays flat and each row shows its own date.
+  const isGroupedByDate = sortBy === 'date-desc' || sortBy === 'date-asc';
+  const dateGroups = useMemo(
+    () => (isGroupedByDate ? groupByDate(filteredTransactions) : []),
+    [isGroupedByDate, filteredTransactions]
+  );
+
   // Filtered Totals
   const filteredIncome = filteredTransactions
     .filter((t) => t.type === 'income')
@@ -132,6 +142,97 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
   const filteredExpense = filteredTransactions
     .filter((t) => t.type === 'expense')
     .reduce((acc, curr) => acc + curr.amount, 0);
+
+  const renderRow = (tx: Transaction, showDate: boolean) => (
+    <tr key={tx.id} className="hover:bg-slate-50/70 transition-colors group">
+      <td className="py-3.5 pr-4">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div
+            className={`w-8 h-8 rounded-xl flex items-center justify-center text-xs font-bold shrink-0 ${
+              tx.type === 'income' ? 'bg-teal-50 text-teal-700' : 'bg-slate-100 text-slate-700'
+            }`}
+          >
+            {tx.type === 'income' ? '+' : '-'}
+          </div>
+          <div className="min-w-0">
+            <div className="font-bold text-slate-900 flex flex-wrap items-center gap-x-1.5 break-words">
+              <span className="min-w-0 break-words">{tx.merchant}</span>
+              {(tx.receiptImage || tx.hasReceiptImage) && (
+                <button
+                  onClick={() => onSelectTransactionForDetail(tx)}
+                  title="Lihat struk belanja"
+                  className="text-[10px] text-teal-700 bg-teal-50 px-1.5 py-0.5 rounded border border-teal-200 hover:bg-teal-100 flex items-center gap-1"
+                >
+                  <Receipt className="w-3 h-3" />
+                  <span>Struk</span>
+                </button>
+              )}
+            </div>
+            {tx.notes && (
+              <p className="text-[11px] text-slate-500 line-clamp-2 break-words" title={tx.notes}>
+                {tx.notes}
+              </p>
+            )}
+          </div>
+        </div>
+      </td>
+
+      <td className="py-3.5 pr-4">
+        <div className="text-slate-800 font-medium break-words">{tx.category}</div>
+        <div className="text-[10px] text-slate-400 break-words">
+          {[tx.type === 'expense' ? tx.budgetClassification.toUpperCase() : '', tx.subCategory]
+            .filter(Boolean)
+            .join(' · ')}
+        </div>
+      </td>
+
+      <td className="py-3.5 pr-4 text-slate-600">
+        {showDate && <div className="whitespace-nowrap">{formatDateIndo(tx.date)}</div>}
+        <div className={showDate ? 'text-[10px] text-slate-400 break-words' : 'break-words'}>
+          {tx.paymentMethod}
+        </div>
+      </td>
+
+      <td className="py-3.5 pr-4 text-slate-600 font-medium">{recordedBy(tx)}</td>
+
+      <td className="py-3.5 pr-4 text-right whitespace-nowrap">
+        <span className={`font-bold ${tx.type === 'income' ? 'text-teal-600' : 'text-slate-900'}`}>
+          {tx.type === 'income' ? '+' : '-'}
+          {formatIDR(tx.amount)}
+        </span>
+      </td>
+
+      <td className="py-3.5 text-right">
+        <div className="flex items-center justify-end gap-1">
+          {tx.receiptImage || tx.hasReceiptImage || (tx.items && tx.items.length > 0) ? (
+            <button
+              onClick={() => onSelectTransactionForDetail(tx)}
+              className="p-1.5 rounded-lg text-slate-400 hover:text-teal-700 hover:bg-teal-50"
+              title="Detail Struk"
+            >
+              <Eye className="w-3.5 h-3.5" />
+            </button>
+          ) : null}
+
+          <button
+            onClick={() => onOpenManualModal(tx)}
+            className="p-1.5 rounded-lg text-slate-400 hover:text-blue-700 hover:bg-blue-50"
+            title="Edit Transaksi"
+          >
+            <Edit2 className="w-3.5 h-3.5" />
+          </button>
+
+          <button
+            onClick={() => confirmDelete(tx)}
+            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+            title="Hapus Transaksi"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </td>
+    </tr>
+  );
 
   const allCategories = Array.from(
     new Set([...allCategoryNames(categories), ...transactions.map((t) => t.category)])
@@ -356,17 +457,39 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
           </div>
         ) : (
           <>
-            <ul className="min-[900px]:hidden divide-y divide-slate-100">
-              {filteredTransactions.map((tx) => (
-                <TransactionCard
-                  key={tx.id}
-                  tx={tx}
-                  onViewDetail={onSelectTransactionForDetail}
-                  onEdit={onOpenManualModal}
-                  onDelete={confirmDelete}
-                />
-              ))}
-            </ul>
+            {isGroupedByDate ? (
+              <div className="min-[900px]:hidden space-y-5">
+                {dateGroups.map((group) => (
+                  <section key={group.date} aria-label={`Transaksi ${formatDateIndo(group.date)}`}>
+                    <DayHeader group={group} />
+                    <ul className="mt-3 px-1 divide-y divide-slate-100">
+                      {group.transactions.map((tx) => (
+                        <TransactionCard
+                          key={tx.id}
+                          tx={tx}
+                          showDate={false}
+                          onViewDetail={onSelectTransactionForDetail}
+                          onEdit={onOpenManualModal}
+                          onDelete={confirmDelete}
+                        />
+                      ))}
+                    </ul>
+                  </section>
+                ))}
+              </div>
+            ) : (
+              <ul className="min-[900px]:hidden divide-y divide-slate-100">
+                {filteredTransactions.map((tx) => (
+                  <TransactionCard
+                    key={tx.id}
+                    tx={tx}
+                    onViewDetail={onSelectTransactionForDetail}
+                    onEdit={onOpenManualModal}
+                    onDelete={confirmDelete}
+                  />
+                ))}
+              </ul>
+            )}
 
             <div className="hidden min-[900px]:block overflow-x-auto">
               <table className="w-full table-fixed text-left text-xs">
@@ -382,118 +505,32 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                   <tr className="border-b border-slate-200 text-slate-400 font-semibold uppercase tracking-wider text-[10px]">
                     <th className="pb-3 pr-4">Merchant / Sumber</th>
                     <th className="pb-3 pr-4">Kategori & Alokasi</th>
-                    <th className="pb-3 pr-4">Tanggal & Metode</th>
+                    <th className="pb-3 pr-4">{isGroupedByDate ? 'Metode' : 'Tanggal & Metode'}</th>
                     <th className="pb-3 pr-4">Dicatat</th>
                     <th className="pb-3 pr-4 text-right">Nominal</th>
                     <th className="pb-3 text-right">Aksi</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {filteredTransactions.map((tx) => (
-                    <tr key={tx.id} className="hover:bg-slate-50/70 transition-colors group">
-                      <td className="py-3.5 pr-4">
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <div
-                            className={`w-8 h-8 rounded-xl flex items-center justify-center text-xs font-bold shrink-0 ${
-                              tx.type === 'income'
-                                ? 'bg-teal-50 text-teal-700'
-                                : 'bg-slate-100 text-slate-700'
-                            }`}
-                          >
-                            {tx.type === 'income' ? '+' : '-'}
-                          </div>
-                          <div className="min-w-0">
-                            <div className="font-bold text-slate-900 flex flex-wrap items-center gap-x-1.5 break-words">
-                              <span className="min-w-0 break-words">{tx.merchant}</span>
-                              {(tx.receiptImage || tx.hasReceiptImage) && (
-                                <button
-                                  onClick={() => onSelectTransactionForDetail(tx)}
-                                  title="Lihat struk belanja"
-                                  className="text-[10px] text-teal-700 bg-teal-50 px-1.5 py-0.5 rounded border border-teal-200 hover:bg-teal-100 flex items-center gap-1"
-                                >
-                                  <Receipt className="w-3 h-3" />
-                                  <span>Struk</span>
-                                </button>
-                              )}
-                            </div>
-                            {tx.notes && (
-                              <p
-                                className="text-[11px] text-slate-500 line-clamp-2 break-words"
-                                title={tx.notes}
-                              >
-                                {tx.notes}
-                              </p>
-                            )}
-                          </div>
-                        </div>
-                      </td>
-
-                      <td className="py-3.5 pr-4">
-                        <div className="text-slate-800 font-medium break-words">{tx.category}</div>
-                        <div className="text-[10px] text-slate-400 break-words">
-                          {[
-                            tx.type === 'expense' ? tx.budgetClassification.toUpperCase() : '',
-                            tx.subCategory,
-                          ]
-                            .filter(Boolean)
-                            .join(' · ')}
-                        </div>
-                      </td>
-
-                      <td className="py-3.5 pr-4 text-slate-600">
-                        <div className="whitespace-nowrap">{formatDateIndo(tx.date)}</div>
-                        <div className="text-[10px] text-slate-400 break-words">
-                          {tx.paymentMethod}
-                        </div>
-                      </td>
-
-                      <td className="py-3.5 pr-4 text-slate-600 font-medium">{recordedBy(tx)}</td>
-
-                      <td className="py-3.5 pr-4 text-right whitespace-nowrap">
-                        <span
-                          className={`font-bold ${
-                            tx.type === 'income' ? 'text-teal-600' : 'text-slate-900'
-                          }`}
+                {isGroupedByDate ? (
+                  dateGroups.map((group, index) => (
+                    <tbody key={group.date} className="divide-y divide-slate-100">
+                      <tr>
+                        <th
+                          colSpan={6}
+                          scope="rowgroup"
+                          className={`${index === 0 ? 'pt-1' : 'pt-5'} pb-2 font-normal text-left normal-case tracking-normal`}
                         >
-                          {tx.type === 'income' ? '+' : '-'}
-                          {formatIDR(tx.amount)}
-                        </span>
-                      </td>
-
-                      <td className="py-3.5 text-right">
-                        <div className="flex items-center justify-end gap-1">
-                          {tx.receiptImage ||
-                          tx.hasReceiptImage ||
-                          (tx.items && tx.items.length > 0) ? (
-                            <button
-                              onClick={() => onSelectTransactionForDetail(tx)}
-                              className="p-1.5 rounded-lg text-slate-400 hover:text-teal-700 hover:bg-teal-50"
-                              title="Detail Struk"
-                            >
-                              <Eye className="w-3.5 h-3.5" />
-                            </button>
-                          ) : null}
-
-                          <button
-                            onClick={() => onOpenManualModal(tx)}
-                            className="p-1.5 rounded-lg text-slate-400 hover:text-blue-700 hover:bg-blue-50"
-                            title="Edit Transaksi"
-                          >
-                            <Edit2 className="w-3.5 h-3.5" />
-                          </button>
-
-                          <button
-                            onClick={() => confirmDelete(tx)}
-                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
-                            title="Hapus Transaksi"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
+                          <DayHeader group={group} />
+                        </th>
+                      </tr>
+                      {group.transactions.map((tx) => renderRow(tx, false))}
+                    </tbody>
+                  ))
+                ) : (
+                  <tbody className="divide-y divide-slate-100">
+                    {filteredTransactions.map((tx) => renderRow(tx, true))}
+                  </tbody>
+                )}
               </table>
             </div>
           </>

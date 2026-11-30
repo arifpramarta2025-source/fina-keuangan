@@ -9,6 +9,8 @@ interface TransactionCardProps {
   onViewDetail: (tx: Transaction) => void;
   onEdit?: (tx: Transaction) => void;
   onDelete?: (tx: Transaction) => void;
+  /** Off when the card sits under a day heading that already shows the date. */
+  showDate?: boolean;
 }
 
 /** Layout of one transaction on screens too narrow for the table. */
@@ -17,12 +19,13 @@ export const TransactionCard: React.FC<TransactionCardProps> = ({
   onViewDetail,
   onEdit,
   onDelete,
+  showDate = true,
 }) => {
   const isIncome = tx.type === 'income';
   const hasDetail = Boolean(tx.receiptImage || tx.hasReceiptImage || tx.items?.length);
   const categoryLine = [tx.category, tx.subCategory].filter(Boolean).join(' · ');
   const metaLine = [
-    formatDateIndo(tx.date),
+    showDate ? formatDateIndo(tx.date) : '',
     tx.paymentMethod,
     isIncome ? '' : tx.budgetClassification.toUpperCase(),
   ]

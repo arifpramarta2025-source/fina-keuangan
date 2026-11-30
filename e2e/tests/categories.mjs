@@ -55,7 +55,7 @@ await p.reload();
 await p.getByRole('button', { name: 'Riwayat' }).first().click();
 // hidden category still editable with its value
 await p.getByPlaceholder('Cari merchant').fill('Warung h1');
-await p.locator('table tbody tr').first().locator('button[title="Edit Transaksi"]').click();
+await p.locator('table tbody tr:has(td)').first().locator('button[title="Edit Transaksi"]').click();
 o = await opts();
 assert.ok(o.includes('Hobi'), 'kategori tersembunyi tetap terpilih saat edit');
 await p.reload();

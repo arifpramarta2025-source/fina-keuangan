@@ -42,7 +42,7 @@ for (const w of [900, 940, 1024, 1280]) {
   await p.setViewportSize({ width: w, height: 900 });
   await p.waitForTimeout(200);
   await p.getByRole('button', { name: 'Riwayat' }).locator('visible=true').first().click();
-  await p.locator('table:visible tbody tr').first().waitFor();
+  await p.locator('table:visible tbody tr:has(td)').first().waitFor();
   const r = await p.evaluate(() => {
     const t = [...document.querySelectorAll('table')].find((x) => x.offsetParent);
     const bad = [];

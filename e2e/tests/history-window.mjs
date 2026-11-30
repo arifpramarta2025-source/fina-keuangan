@@ -71,7 +71,7 @@ await p.getByText(/dari 54 transaksi/).waitFor();
 await p.getByPlaceholder('Cari merchant').fill('Mundur');
 await p.getByText(/Menampilkan 1 dari 54/).waitFor();
 p.once('dialog', (d) => d.accept());
-await p.locator('tbody tr').first().locator('button').last().click();
+await p.locator('tbody tr:has(td)').first().locator('button').last().click();
 await p.getByText(/dari 53 transaksi/).waitFor({ timeout: 10000 });
 await p.getByPlaceholder('Cari merchant').fill('');
 console.log('delete older ok');
