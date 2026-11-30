@@ -31,8 +31,9 @@ import { MEMBERS, recordedBy } from '../utils/members';
 interface TransactionsViewProps {
   transactions: Transaction[];
   onOpenManualModal: (tx?: Transaction, preset?: { date: string; type: TransactionType }) => void;
-  onOpenSmartText: () => void;
-  onOpenReceiptScanner: () => void;
+  /** With a day, the new transaction starts on that day. */
+  onOpenSmartText: (day?: string) => void;
+  onOpenReceiptScanner: (day?: string) => void;
   onSelectTransactionForDetail: (tx: Transaction) => void;
   onDeleteTransaction: (id: string) => void;
   onResetData: () => void;
@@ -543,7 +544,9 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
           date={openDay}
           transactions={transactions}
           onClose={() => setOpenDay(null)}
-          onAdd={(date, type) => onOpenManualModal(undefined, { date, type })}
+          onAddManual={(date) => onOpenManualModal(undefined, { date, type: 'expense' })}
+          onAddWithAi={(date) => onOpenSmartText(date)}
+          onScanReceipt={(date) => onOpenReceiptScanner(date)}
           onEdit={(tx) => onOpenManualModal(tx)}
           onDelete={confirmDelete}
           onViewDetail={onSelectTransactionForDetail}

@@ -1,6 +1,6 @@
 import React from 'react';
-import { ArrowLeft, Minus, Plus } from 'lucide-react';
-import { Transaction, TransactionType } from '../types';
+import { ArrowLeft, Camera, Plus, Sparkles } from 'lucide-react';
+import { Transaction } from '../types';
 import { formatIDR } from '../utils/constants';
 import { describeDay, formatDayTitle } from '../utils/dateGroups';
 import { TransactionCard } from './TransactionCard';
@@ -10,8 +10,10 @@ interface DayDetailModalProps {
   /** Every loaded transaction; this page picks the ones on its date. */
   transactions: Transaction[];
   onClose: () => void;
-  /** Opens the form with this date already filled in. */
-  onAdd: (date: string, type: TransactionType) => void;
+  /** The three ways to record, each starting on this date. */
+  onAddWithAi: (date: string) => void;
+  onScanReceipt: (date: string) => void;
+  onAddManual: (date: string) => void;
   onEdit: (tx: Transaction) => void;
   onDelete: (tx: Transaction) => void;
   onViewDetail: (tx: Transaction) => void;
@@ -22,7 +24,9 @@ export const DayDetailModal: React.FC<DayDetailModalProps> = ({
   date,
   transactions,
   onClose,
-  onAdd,
+  onAddWithAi,
+  onScanReceipt,
+  onAddManual,
   onEdit,
   onDelete,
   onViewDetail,
@@ -107,23 +111,34 @@ export const DayDetailModal: React.FC<DayDetailModalProps> = ({
           )}
         </div>
 
-        <div className="grid grid-cols-2 gap-2 px-4 py-3 border-t border-slate-100">
-          <button
-            type="button"
-            onClick={() => onAdd(date, 'expense')}
-            className="flex items-center justify-center gap-1.5 py-2.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-xl transition-colors"
-          >
-            <Minus className="w-3.5 h-3.5" />
-            <span>Pengeluaran</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onAdd(date, 'income')}
-            className="flex items-center justify-center gap-1.5 py-2.5 text-xs font-semibold text-teal-700 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-xl transition-colors"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Pemasukan</span>
-          </button>
+        <div className="px-4 py-3 border-t border-slate-100 space-y-2">
+          <p className="text-[11px] text-slate-500">Catat transaksi di tanggal ini</p>
+          <div className="grid grid-cols-3 gap-2">
+            <button
+              type="button"
+              onClick={() => onAddWithAi(date)}
+              className="flex items-center justify-center gap-1.5 py-2.5 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl transition-colors"
+            >
+              <Sparkles className="w-3.5 h-3.5 shrink-0" />
+              <span>Catat AI</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onScanReceipt(date)}
+              className="flex items-center justify-center gap-1.5 py-2.5 text-xs font-semibold text-teal-700 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-xl transition-colors"
+            >
+              <Camera className="w-3.5 h-3.5 shrink-0" />
+              <span>Scan Struk</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onAddManual(date)}
+              className="flex items-center justify-center gap-1.5 py-2.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-xl transition-colors"
+            >
+              <Plus className="w-3.5 h-3.5 shrink-0" />
+              <span>Manual</span>
+            </button>
+          </div>
         </div>
       </div>
     </div>

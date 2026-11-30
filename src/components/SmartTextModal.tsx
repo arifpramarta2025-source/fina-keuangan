@@ -3,6 +3,7 @@ import { X, Sparkles, Loader2, ArrowRight, CheckCircle2, Mic, Square } from 'luc
 import { Transaction, BudgetClassification } from '../types';
 import { getLocalDateString } from '../utils/constants';
 import { findDateInText, normalizeDate } from '../utils/dates';
+import { formatDayTitle } from '../utils/dateGroups';
 import { normalizeSpokenNumbers } from '../utils/spokenNumbers';
 import { TransactionFields, TransactionFieldValues } from './TransactionFields';
 import { useCategories } from '../hooks/useCategories';
@@ -16,6 +17,8 @@ interface SmartTextModalProps {
   onClose: () => void;
   onSave: (transaction: Omit<Transaction, 'id' | 'createdAt'>) => Promise<void>;
   initialText?: string;
+  /** Set when started from a day's page: used unless the sentence names its own date. */
+  defaultDate?: string | null;
 }
 
 const SAMPLE_PROMPTS = [
@@ -32,6 +35,7 @@ export const SmartTextModal: React.FC<SmartTextModalProps> = ({
   onClose,
   onSave,
   initialText = '',
+  defaultDate = null,
 }) => {
   const categories = useCategories();
   const [inputText, setInputText] = useState('');
@@ -53,6 +57,16 @@ export const SmartTextModal: React.FC<SmartTextModalProps> = ({
     const today = getLocalDateString();
     const dateInText = findDateInText(normalizeSpokenNumbers(text), today)?.date ?? null;
     const resolveDate = (aiDate: unknown) => {
+      if (defaultDate) {
+        // From a day's page: a date the sentence names wins, otherwise that day. Gemini's own
+        // answer is ignored here because without a date in the sentence it only echoes today.
+        setDateHint(
+          dateInText && dateInText !== defaultDate
+            ? `Kalimat menyebut ${formatDayTitle(dateInText)}, jadi tanggal itu yang dipakai.`
+            : null
+        );
+        return dateInText ?? defaultDate;
+      }
       // Gemini sometimes answers with the reference date even when the sentence names another.
       const date = dateInText ?? normalizeDate(aiDate) ?? today;
       setDateHint(
@@ -191,12 +205,16 @@ export const SmartTextModal: React.FC<SmartTextModalProps> = ({
                 Catat Transaksi Cerdas (AI NLP)
               </h3>
               <p className="text-xs text-slate-500">
-                Ketik atau ucapkan kalimat bebas dalam Bahasa Indonesia sehari-hari
+                {defaultDate
+                  ? `Untuk ${formatDayTitle(defaultDate)}`
+                  : 'Ketik atau ucapkan kalimat bebas dalam Bahasa Indonesia sehari-hari'}
               </p>
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
+            aria-label="Tutup"
             className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"
           >
             <X className="w-5 h-5" />

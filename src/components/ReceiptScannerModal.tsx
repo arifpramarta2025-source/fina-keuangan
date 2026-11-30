@@ -16,6 +16,7 @@ import { formatIDR, getLocalDateString } from '../utils/constants';
 import { useCategories } from '../hooks/useCategories';
 import { normalizeSelection, toAiCategoryLists } from '../utils/categories';
 import { normalizeDate } from '../utils/dates';
+import { formatDayTitle } from '../utils/dateGroups';
 import { TransactionFields, TransactionFieldValues } from './TransactionFields';
 import { compressReceiptImage, MAX_STORED_RECEIPT_CHARS } from '../utils/imageCompress';
 import { postAi } from '../services/api';
@@ -26,12 +27,15 @@ interface ReceiptScannerModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSave: (transaction: Omit<Transaction, 'id' | 'createdAt'>) => Promise<void>;
+  /** Set when started from a day's page: the transaction is saved on that day. */
+  defaultDate?: string | null;
 }
 
 export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
   isOpen,
   onClose,
   onSave,
+  defaultDate = null,
 }) => {
   const categories = useCategories();
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
@@ -124,16 +128,20 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
       const today = getLocalDateString();
       const receiptDate = normalizeDate(d.date);
       setDateHint(
-        !receiptDate
-          ? 'Tanggal tidak terbaca di struk, jadi memakai hari ini. Periksa lagi.'
-          : receiptDate > today
-            ? 'Tanggal struk setelah hari ini. Periksa apakah terbaca benar.'
+        defaultDate
+          ? receiptDate && receiptDate !== defaultDate
+            ? `Struk bertanggal ${formatDayTitle(receiptDate)}, tapi disimpan di tanggal yang dipilih. Ubah kalau perlu.`
             : null
+          : !receiptDate
+            ? 'Tanggal tidak terbaca di struk, jadi memakai hari ini. Periksa lagi.'
+            : receiptDate > today
+              ? 'Tanggal struk setelah hari ini. Periksa apakah terbaca benar.'
+              : null
       );
       setParsedData({
         type: 'expense',
         merchant: d.merchant || 'Merchant Struk',
-        date: receiptDate ?? today,
+        date: defaultDate ?? receiptDate ?? today,
         time: d.time || '',
         amount: Number(d.totalAmount) || 0,
         subtotal: d.subtotal ? Number(d.subtotal) : undefined,
@@ -233,13 +241,16 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                 </span>
               </div>
               <p className="text-xs text-slate-500">
-                Otomatis membaca foto struk belanja & dokumen PDF invoice (Tokopedia, marketplace,
-                dll)
+                {defaultDate
+                  ? `Untuk ${formatDayTitle(defaultDate)}`
+                  : 'Otomatis membaca foto struk belanja & dokumen PDF invoice (Tokopedia, marketplace, dll)'}
               </p>
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
+            aria-label="Tutup"
             className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"
           >
             <X className="w-5 h-5" />

@@ -9,6 +9,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..');
 const filter = process.argv[2] ?? '';
 
+const RESET_FAKE_AI_URL = 'http://localhost:5199/__e2e/reset-ai';
 const CLEAR_DATABASE_URL =
   'http://127.0.0.1:8080/emulator/v1/projects/demo-fina/databases/fina-e2e/documents';
 const SERVICES = ['http://127.0.0.1:8080/', 'http://127.0.0.1:9099/', 'http://localhost:5199/'];
@@ -117,6 +118,7 @@ try {
 
   for (const file of files) {
     await fetch(CLEAR_DATABASE_URL, { method: 'DELETE' });
+    await fetch(RESET_FAKE_AI_URL, { method: 'POST' });
     const { passed, output } = await runTest(file);
     console.log(`${passed ? 'LOLOS' : 'GAGAL'}  ${file}`);
     if (!passed) {

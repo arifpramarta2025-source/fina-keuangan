@@ -67,6 +67,11 @@ export function fakeAi() {
     configureServer(server) {
       server.middlewares.use(async (req, res, next) => {
         const url = req.url ?? '';
+        // Called by run.mjs before every test, so no test depends on the one before it.
+        if (url === '/__e2e/reset-ai') {
+          nextReceiptHasDate = true;
+          return sendJson(res, 200, { reset: true });
+        }
         if (!url.startsWith('/api/ai/parse-') && !url.startsWith('/api/ai/chat')) {
           return next();
         }

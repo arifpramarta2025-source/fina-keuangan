@@ -64,6 +64,8 @@ export default function App() {
   const [isSmartTextOpen, setIsSmartTextOpen] = useState(false);
   const [smartTextInitial, setSmartTextInitial] = useState('');
   const [isReceiptScannerOpen, setIsReceiptScannerOpen] = useState(false);
+  // The day a new AI or receipt transaction belongs to, when started from that day's page.
+  const [chosenDay, setChosenDay] = useState<string | null>(null);
   const [isManualModalOpen, setIsManualModalOpen] = useState(false);
   const [isInstallGuideOpen, setIsInstallGuideOpen] = useState(false);
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
@@ -291,9 +293,15 @@ export default function App() {
     setIsManualModalOpen(true);
   };
 
-  const handleOpenSmartText = (initialText?: string) => {
+  const handleOpenSmartText = (initialText?: string, day?: string) => {
     setSmartTextInitial(initialText || '');
+    setChosenDay(day || null);
     setIsSmartTextOpen(true);
+  };
+
+  const handleOpenReceiptScanner = (day?: string) => {
+    setChosenDay(day || null);
+    setIsReceiptScannerOpen(true);
   };
 
   const handleSignOut = async () => {
@@ -362,7 +370,7 @@ export default function App() {
           activeTab={activeTab}
           setActiveTab={setActiveTab}
           onOpenSmartText={() => handleOpenSmartText('')}
-          onOpenReceiptScanner={() => setIsReceiptScannerOpen(true)}
+          onOpenReceiptScanner={() => handleOpenReceiptScanner()}
           onOpenManualModal={() => handleOpenManualModal()}
           onOpenInstallGuide={() => setIsInstallGuideOpen(true)}
           totalBalance={summary.totalBalance}
@@ -407,7 +415,7 @@ export default function App() {
               monthlyTransactions={monthlyTransactions}
               budgetSettings={budgetSettings}
               onOpenSmartText={(text) => handleOpenSmartText(text)}
-              onOpenReceiptScanner={() => setIsReceiptScannerOpen(true)}
+              onOpenReceiptScanner={() => handleOpenReceiptScanner()}
               onOpenManualModal={() => handleOpenManualModal()}
               onSelectTransactionForDetail={(tx) => setSelectedReceiptDetail(tx)}
               onNavigateToTab={(tab) => setActiveTab(tab)}
@@ -438,8 +446,8 @@ export default function App() {
             <TransactionsView
               transactions={transactions}
               onOpenManualModal={handleOpenManualModal}
-              onOpenSmartText={() => handleOpenSmartText('')}
-              onOpenReceiptScanner={() => setIsReceiptScannerOpen(true)}
+              onOpenSmartText={(day) => handleOpenSmartText('', day)}
+              onOpenReceiptScanner={(day) => handleOpenReceiptScanner(day)}
               onSelectTransactionForDetail={(tx) => setSelectedReceiptDetail(tx)}
               onDeleteTransaction={handleDeleteTransaction}
               onResetData={handleResetData}
@@ -475,15 +483,21 @@ export default function App() {
           onClose={() => {
             setIsSmartTextOpen(false);
             setSmartTextInitial('');
+            setChosenDay(null);
           }}
           onSave={handleSaveTransaction}
           initialText={smartTextInitial}
+          defaultDate={chosenDay}
         />
 
         <ReceiptScannerModal
           isOpen={isReceiptScannerOpen}
-          onClose={() => setIsReceiptScannerOpen(false)}
+          onClose={() => {
+            setIsReceiptScannerOpen(false);
+            setChosenDay(null);
+          }}
           onSave={handleSaveTransaction}
+          defaultDate={chosenDay}
         />
 
         <ManualTransactionModal
