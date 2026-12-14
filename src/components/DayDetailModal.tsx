@@ -1,4 +1,5 @@
 import React from 'react';
+import { useModalKeys } from '../hooks/useModalKeys';
 import { ArrowLeft, Camera, Plus, Sparkles } from 'lucide-react';
 import { Transaction } from '../types';
 import { formatIDR } from '../utils/constants';
@@ -15,6 +16,7 @@ interface DayDetailModalProps {
   onScanReceipt: (date: string) => void;
   onAddManual: (date: string) => void;
   onEdit: (tx: Transaction) => void;
+  onCopy: (tx: Transaction) => void;
   onDelete: (tx: Transaction) => void;
   onViewDetail: (tx: Transaction) => void;
 }
@@ -28,9 +30,11 @@ export const DayDetailModal: React.FC<DayDetailModalProps> = ({
   onScanReceipt,
   onAddManual,
   onEdit,
+  onCopy,
   onDelete,
   onViewDetail,
 }) => {
+  useModalKeys(true, { onClose });
   const dayTransactions = transactions.filter((tx) => tx.date === date);
   const income = dayTransactions
     .filter((tx) => tx.type === 'income')
@@ -104,6 +108,7 @@ export const DayDetailModal: React.FC<DayDetailModalProps> = ({
                   showDate={false}
                   onViewDetail={onViewDetail}
                   onEdit={onEdit}
+                  onCopy={onCopy}
                   onDelete={onDelete}
                 />
               ))}

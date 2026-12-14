@@ -4,7 +4,7 @@
  * The server imports this file, so local imports keep their .ts extension.
  */
 
-const MONTHS: Record<string, number> = {
+export const MONTHS: Record<string, number> = {
   jan: 1,
   januari: 1,
   january: 1,

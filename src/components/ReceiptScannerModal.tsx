@@ -20,6 +20,7 @@ import { formatDayTitle } from '../utils/dateGroups';
 import { TransactionFields, TransactionFieldValues } from './TransactionFields';
 import { compressReceiptImage, MAX_STORED_RECEIPT_CHARS } from '../utils/imageCompress';
 import { postAi } from '../services/api';
+import { useModalKeys } from '../hooks/useModalKeys';
 
 const MAX_PDF_BYTES = 8 * 1024 * 1024;
 
@@ -58,6 +59,13 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
     | null
   >(null);
   const [dateHint, setDateHint] = useState<string | null>(null);
+  useModalKeys(isOpen, {
+    onClose,
+    // Enter saves once the receipt has been read.
+    onEnter: () => {
+      if (parsedData) handleConfirmSave();
+    },
+  });
 
   if (!isOpen) return null;
 

@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { useModalKeys } from '../hooks/useModalKeys';
 import {
   X,
   Calendar,
@@ -65,14 +66,7 @@ export const ChartDetailModal: React.FC<ChartDetailModalProps> = ({
     setFilterType('all');
   }, [target]);
 
-  // Handle ESC key to close
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
+  useModalKeys(Boolean(target), { onClose });
 
   // Memoized daily data
   const dailyData = useMemo(() => {

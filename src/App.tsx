@@ -31,6 +31,7 @@ import { CategorySettingsPanel } from './components/CategorySettingsPanel';
 import { SmartTextModal } from './components/SmartTextModal';
 import { ReceiptScannerModal } from './components/ReceiptScannerModal';
 import { ManualTransactionModal } from './components/ManualTransactionModal';
+import { TransactionHistoryProvider } from './hooks/useTransactionHistory';
 import { ReceiptDetailModal } from './components/ReceiptDetailModal';
 import { InstallGuideModal } from './components/InstallGuideModal';
 import { Transaction, TransactionType, BudgetSettings } from './types';
@@ -69,6 +70,7 @@ export default function App() {
   const [isManualModalOpen, setIsManualModalOpen] = useState(false);
   const [isInstallGuideOpen, setIsInstallGuideOpen] = useState(false);
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
+  const [copySource, setCopySource] = useState<Transaction | null>(null);
   const [manualPreset, setManualPreset] = useState<{ date: string; type: TransactionType } | null>(
     null
   );
@@ -288,8 +290,16 @@ export default function App() {
     txToEdit?: Transaction,
     preset?: { date: string; type: TransactionType }
   ) => {
+    setCopySource(null);
     setEditingTransaction(txToEdit || null);
     setManualPreset(txToEdit ? null : preset || null);
+    setIsManualModalOpen(true);
+  };
+
+  const handleCopyTransaction = (source: Transaction) => {
+    setEditingTransaction(null);
+    setManualPreset(null);
+    setCopySource(source);
     setIsManualModalOpen(true);
   };
 
@@ -426,9 +436,9 @@ export default function App() {
           {activeTab === 'chat' && (
             <FinaBotView
               userId={ledgerId}
-              summary={summary}
               budgetSettings={budgetSettings}
               transactions={transactions}
+              history={history}
             />
           )}
 
@@ -450,6 +460,7 @@ export default function App() {
               onOpenReceiptScanner={(day) => handleOpenReceiptScanner(day)}
               onSelectTransactionForDetail={(tx) => setSelectedReceiptDetail(tx)}
               onDeleteTransaction={handleDeleteTransaction}
+              onCopyTransaction={handleCopyTransaction}
               onResetData={handleResetData}
               onExportCsv={handleExportCsv}
               history={history}
@@ -477,40 +488,44 @@ export default function App() {
           )}
         </main>
 
-        {/* Modals */}
-        <SmartTextModal
-          isOpen={isSmartTextOpen}
-          onClose={() => {
-            setIsSmartTextOpen(false);
-            setSmartTextInitial('');
-            setChosenDay(null);
-          }}
-          onSave={handleSaveTransaction}
-          initialText={smartTextInitial}
-          defaultDate={chosenDay}
-        />
+        {/* Modals. The forms suggest merchants from earlier transactions. */}
+        <TransactionHistoryProvider value={transactions}>
+          <SmartTextModal
+            isOpen={isSmartTextOpen}
+            onClose={() => {
+              setIsSmartTextOpen(false);
+              setSmartTextInitial('');
+              setChosenDay(null);
+            }}
+            onSave={handleSaveTransaction}
+            initialText={smartTextInitial}
+            defaultDate={chosenDay}
+          />
 
-        <ReceiptScannerModal
-          isOpen={isReceiptScannerOpen}
-          onClose={() => {
-            setIsReceiptScannerOpen(false);
-            setChosenDay(null);
-          }}
-          onSave={handleSaveTransaction}
-          defaultDate={chosenDay}
-        />
+          <ReceiptScannerModal
+            isOpen={isReceiptScannerOpen}
+            onClose={() => {
+              setIsReceiptScannerOpen(false);
+              setChosenDay(null);
+            }}
+            onSave={handleSaveTransaction}
+            defaultDate={chosenDay}
+          />
 
-        <ManualTransactionModal
-          isOpen={isManualModalOpen}
-          onClose={() => {
-            setIsManualModalOpen(false);
-            setEditingTransaction(null);
-            setManualPreset(null);
-          }}
-          onSave={handleSaveTransaction}
-          initialTransaction={editingTransaction}
-          preset={manualPreset}
-        />
+          <ManualTransactionModal
+            isOpen={isManualModalOpen}
+            onClose={() => {
+              setIsManualModalOpen(false);
+              setEditingTransaction(null);
+              setManualPreset(null);
+              setCopySource(null);
+            }}
+            onSave={handleSaveTransaction}
+            initialTransaction={editingTransaction}
+            preset={manualPreset}
+            copyFrom={copySource}
+          />
+        </TransactionHistoryProvider>
 
         <ReceiptDetailModal
           userId={ledgerId}
