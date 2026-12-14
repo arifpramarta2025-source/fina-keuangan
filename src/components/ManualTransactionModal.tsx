@@ -1,11 +1,12 @@
-import React, { useState, useEffect } from 'react';
-import { X, PlusCircle, Check } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { X, PlusCircle, Check, Copy } from 'lucide-react';
 import { Transaction, TransactionType } from '../types';
-import { getLocalDateString } from '../utils/constants';
+import { formatDateIndo, getLocalDateString } from '../utils/constants';
 import { formatDayTitle } from '../utils/dateGroups';
 import { useCategories } from '../hooks/useCategories';
 import { defaultCategory } from '../utils/categories';
 import { TransactionFields, TransactionFieldValues } from './TransactionFields';
+import { useModalKeys } from '../hooks/useModalKeys';
 
 interface ManualTransactionModalProps {
   isOpen: boolean;
@@ -14,6 +15,8 @@ interface ManualTransactionModalProps {
   initialTransaction?: Transaction | null;
   /** A new transaction started from a day's page: its date and type are already known. */
   preset?: { date: string; type: TransactionType } | null;
+  /** A new transaction copied from an earlier one: same details, dated today. */
+  copyFrom?: Transaction | null;
 }
 
 export const ManualTransactionModal: React.FC<ManualTransactionModalProps> = ({
@@ -22,6 +25,7 @@ export const ManualTransactionModal: React.FC<ManualTransactionModalProps> = ({
   onSave,
   initialTransaction,
   preset,
+  copyFrom,
 }) => {
   const categories = useCategories();
   const emptyFields = (): TransactionFieldValues => {
@@ -42,28 +46,36 @@ export const ManualTransactionModal: React.FC<ManualTransactionModalProps> = ({
   const [fields, setFields] = useState<TransactionFieldValues>(emptyFields);
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  useModalKeys(isOpen, {
+    onClose,
+    onEnter: () => formRef.current?.requestSubmit(),
+  });
   const { type, amount, merchant } = fields;
   const updateFields = (patch: Partial<TransactionFieldValues>) =>
     setFields((current) => ({ ...current, ...patch }));
 
   useEffect(() => {
     setSaveError(null);
+    const source = initialTransaction || copyFrom;
     setFields(
-      initialTransaction
+      source
         ? {
-            type: initialTransaction.type,
-            amount: initialTransaction.amount,
-            merchant: initialTransaction.merchant,
-            category: initialTransaction.category,
-            subCategory: initialTransaction.subCategory || '',
-            date: initialTransaction.date,
-            paymentMethod: initialTransaction.paymentMethod,
-            budgetClassification: initialTransaction.budgetClassification,
-            notes: initialTransaction.notes || '',
+            type: source.type,
+            amount: source.amount,
+            merchant: source.merchant,
+            category: source.category,
+            subCategory: source.subCategory || '',
+            date: initialTransaction ? source.date : getLocalDateString(),
+            paymentMethod: source.paymentMethod,
+            budgetClassification: source.budgetClassification,
+            notes: source.notes || '',
           }
         : emptyFields()
     );
-  }, [initialTransaction, preset, isOpen, categories]);
+  }, [initialTransaction, copyFrom, preset, isOpen, categories]);
+
+  const isCopy = !initialTransaction && Boolean(copyFrom);
 
   // Adjust default category on type toggle
   const handleTypeChange = (newType: 'income' | 'expense') => {
@@ -111,16 +123,22 @@ export const ManualTransactionModal: React.FC<ManualTransactionModalProps> = ({
         <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-slate-900 flex items-center justify-center text-white">
-              <PlusCircle className="w-4 h-4" />
+              {isCopy ? <Copy className="w-4 h-4" /> : <PlusCircle className="w-4 h-4" />}
             </div>
             <div>
               <h3 className="font-semibold text-slate-900 text-sm">
-                {initialTransaction ? 'Edit Transaksi' : 'Tambah Transaksi Manual'}
+                {initialTransaction
+                  ? 'Edit Transaksi'
+                  : isCopy
+                    ? 'Salin Transaksi'
+                    : 'Tambah Transaksi Manual'}
               </h3>
               <p className="text-xs text-slate-500">
-                {!initialTransaction && preset
-                  ? `Untuk ${formatDayTitle(preset.date)}`
-                  : 'Isi rincian transaksi buku kas pribadi Anda'}
+                {isCopy && copyFrom
+                  ? `Dari ${copyFrom.merchant}, ${formatDateIndo(copyFrom.date)}. Ubah yang perlu lalu simpan.`
+                  : !initialTransaction && preset
+                    ? `Untuk ${formatDayTitle(preset.date)}`
+                    : 'Isi rincian transaksi buku kas pribadi Anda'}
               </p>
             </div>
           </div>
@@ -135,7 +153,7 @@ export const ManualTransactionModal: React.FC<ManualTransactionModalProps> = ({
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} className="p-6 overflow-y-auto space-y-4">
+        <form ref={formRef} onSubmit={handleSubmit} className="p-6 overflow-y-auto space-y-4">
           {/* Income vs Expense Segmented Switcher */}
           <div className="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-xl">
             <button

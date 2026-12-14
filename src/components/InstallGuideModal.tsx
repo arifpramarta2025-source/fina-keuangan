@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useModalKeys } from '../hooks/useModalKeys';
 import {
   X,
   Smartphone,
@@ -21,6 +22,8 @@ export const InstallGuideModal: React.FC<InstallGuideModalProps> = ({ isOpen, on
 
   // The live URL currently open in the user's browser
   const appUrl = typeof window !== 'undefined' ? window.location.origin : '';
+
+  useModalKeys(isOpen, { onClose });
 
   if (!isOpen) return null;
 

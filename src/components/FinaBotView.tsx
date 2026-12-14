@@ -11,9 +11,11 @@ import {
   TrendingUp,
   AlertTriangle,
 } from 'lucide-react';
-import { ChatMessage, FinancialSummary, BudgetSettings, Transaction } from '../types';
+import { ChatMessage, BudgetSettings, Transaction } from '../types';
 import { askFinn } from '../services/finnChat';
 import { ChatText } from './ChatText';
+import { buildFinnContext, type LoadedHistory } from '../utils/finnContext';
+import { getLocalDateString } from '../utils/constants';
 import {
   deleteChatHistory,
   saveChatHistory,
@@ -22,9 +24,10 @@ import {
 
 interface FinaBotViewProps {
   userId: string;
-  summary: FinancialSummary;
   budgetSettings: BudgetSettings;
+  /** Every loaded transaction: the live months plus any older history the user loaded. */
   transactions: Transaction[];
+  history: LoadedHistory;
 }
 
 const WELCOME_MESSAGE: ChatMessage = {
@@ -46,9 +49,9 @@ const SUGGESTED_PROMPTS = [
 
 export const FinaBotView: React.FC<FinaBotViewProps> = ({
   userId,
-  summary,
   budgetSettings,
   transactions,
+  history: loadedHistory,
 }) => {
   const [savedMessages, setSavedMessages] = useState<ChatMessage[]>([]);
   const savedMessagesRef = useRef<ChatMessage[]>([]);
@@ -101,28 +104,15 @@ export const FinaBotView: React.FC<FinaBotViewProps> = ({
     setChatError(null);
 
     try {
-      // Build financial context
-      const financialContext = {
-        period: 'Bulan berjalan',
-        totalIncome: summary.totalIncome,
-        totalExpense: summary.totalExpense,
-        netCashflow: summary.netCashflow,
-        savingsRate: summary.savingsRate,
-        needsTotal: summary.needsTotal,
-        wantsTotal: summary.wantsTotal,
-        savingsTotal: summary.savingsTotal,
-        currentEmergencyFund: budgetSettings.currentEmergencyFund,
-        emergencyFundTarget: budgetSettings.emergencyFundTarget,
-        topExpenseCategories: summary.topCategories.slice(0, 6),
-        recentTransactions: transactions.slice(0, 8).map((t) => ({
-          date: t.date,
-          merchant: t.merchant,
-          category: t.category,
-          amount: t.amount,
-          type: t.type,
-          classification: t.budgetClassification,
-        })),
-      };
+      // Per-month summaries of everything loaded, plus the transactions of any month asked about.
+      const financialContext = buildFinnContext({
+        transactions,
+        budgetSettings,
+        history: loadedHistory,
+        question: text,
+        earlierQuestions: history.filter((m) => m.role === 'user').map((m) => m.content),
+        today: getLocalDateString(),
+      });
 
       const json = await askFinn(
         {

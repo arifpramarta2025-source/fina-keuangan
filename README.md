@@ -12,11 +12,22 @@ Ini salinan publik dari aplikasi yang dipakai sehari-hari. Email, nama, konfigur
 alamat aplikasi sudah diganti dengan contoh, jadi repo ini tidak bisa langsung terhubung ke data
 siapa pun. Pemilik pada contoh ini bernama Andi dan pasangannya Sari.
 
+Repo ini tidak ditayangkan sendiri. Silakan baca, fork, atau pakai sebagai template untuk buku kas
+Anda; langkahnya ada di bagian _Memakai Fina untuk diri sendiri_.
+
 ## Fitur
 
 - **Catat transaksi** lewat form manual, kalimat bebas (Catat AI), suara, atau foto struk.
+- **Saran saat mengetik**: kolom Merchant / Sumber menyarankan nama dari transaksi sebelumnya
+  (terpisah untuk pengeluaran dan pemasukan) dan mengisi kategori, metode bayar, serta nominal
+  terakhir.
+- **Keyboard di pop up**: Enter untuk menyimpan, Esc untuk menutup.
+- **Salin transaksi** dari Riwayat: detailnya sama, tanggal menjadi hari ini, tinggal ubah yang
+  perlu.
 - **Dashboard** bulan berjalan: arus kas harian, distribusi kategori, alokasi 50/30/20.
-- **Finn**, asisten chat yang membaca ringkasan keuangan, dengan jawaban bertahap.
+- **Finn**, asisten chat dengan jawaban bertahap. Finn membaca ringkasan setiap bulan yang sudah
+  dimuat (3 bulan terakhir, atau lebih jika riwayat lama dimuat di Riwayat), plus rincian
+  transaksi bulan yang disebut di pertanyaan, misalnya "November" atau "bulan lalu".
 - **Audit** kesehatan keuangan oleh AI.
 - **Riwayat** dengan pencarian, filter, ekspor CSV, dan Log Aktivitas.
 - **Pengaturan** anggaran, kategori dan subkategori, serta cadangan dan pemulihan data.
@@ -111,7 +122,9 @@ npm run e2e                  # semua uji
 npm run e2e -- categories    # hanya file yang namanya memuat kata itu
 ```
 
-## Alur perubahan sampai tayang
+## Menayangkan di Google AI Studio
+
+Untuk salinan Anda sendiri (repo ini tidak ditayangkan):
 
 1. Perubahan dikerjakan di branch, lalu digabung ke `main` lewat pull request.
 2. Di Google AI Studio: **Pull** dari GitHub, lalu **Publish**.

@@ -4,6 +4,7 @@ import { useCategories } from '../hooks/useCategories';
 import { visibleCategoryNames } from '../utils/categories';
 import { PAYMENT_METHODS, formatIDR, withCurrentOption } from '../utils/constants';
 import { SubCategoryField } from './SubCategoryField';
+import { MerchantField } from './MerchantField';
 
 export interface TransactionFieldValues {
   type: 'income' | 'expense';
@@ -75,22 +76,28 @@ export const TransactionFields: React.FC<TransactionFieldsProps> = ({
         )}
       </div>
 
-      <div>
-        <label htmlFor="tx-merchant" className={LABEL}>
-          Merchant / Sumber
-        </label>
-        <input
-          id="tx-merchant"
-          type="text"
-          required
-          value={value.merchant}
-          onChange={(e) => onChange({ merchant: e.target.value })}
-          placeholder={
-            isIncome ? 'Contoh: PT ABC, Klien Freelance' : 'Contoh: Superindo, Starbucks, PLN'
-          }
-          className={`${INPUT} text-sm`}
-        />
-      </div>
+      <MerchantField
+        type={value.type}
+        value={value.merchant}
+        onChange={(merchant) => onChange({ merchant })}
+        onPick={(suggestion) => {
+          const knownCategory = visibleCategoryNames(categories, value.type).includes(
+            suggestion.category
+          );
+          onChange({
+            merchant: suggestion.merchant,
+            ...(knownCategory
+              ? { category: suggestion.category, subCategory: suggestion.subCategory }
+              : {}),
+            paymentMethod: suggestion.paymentMethod,
+            ...(isIncome ? {} : { budgetClassification: suggestion.budgetClassification }),
+            // A typed amount stays; an empty one takes the last amount.
+            ...(value.amount > 0 ? {} : { amount: suggestion.lastAmount }),
+          });
+        }}
+        labelClassName={LABEL}
+        inputClassName={INPUT}
+      />
 
       <div className="grid grid-cols-2 gap-3">
         <div>

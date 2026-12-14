@@ -8,6 +8,7 @@ import { normalizeSpokenNumbers } from '../utils/spokenNumbers';
 import { TransactionFields, TransactionFieldValues } from './TransactionFields';
 import { useCategories } from '../hooks/useCategories';
 import { useSpeechInput } from '../hooks/useSpeechInput';
+import { useModalKeys } from '../hooks/useModalKeys';
 import { normalizeSelection, toAiCategoryLists } from '../utils/categories';
 import { parseTransactionLocally } from '../utils/nlpParser';
 import { postAi } from '../services/api';
@@ -46,6 +47,11 @@ export const SmartTextModal: React.FC<SmartTextModalProps> = ({
   const [isSaving, setIsSaving] = useState(false);
   const [draft, setDraft] = useState<TransactionFieldValues | null>(null);
   const [dateHint, setDateHint] = useState<string | null>(null);
+  useModalKeys(isOpen, {
+    onClose,
+    // With a result on screen Enter saves it; before that it reads the text.
+    onEnter: () => (draft ? handleConfirmSave() : handleParse()),
+  });
 
   const handleParse = async (textToParse?: string) => {
     const text = textToParse !== undefined ? textToParse : inputText;

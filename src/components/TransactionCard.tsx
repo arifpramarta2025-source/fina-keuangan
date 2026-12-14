@@ -1,5 +1,5 @@
 import React from 'react';
-import { Edit2, Eye, Trash2 } from 'lucide-react';
+import { Copy, Edit2, Eye, Trash2 } from 'lucide-react';
 import { Transaction } from '../types';
 import { formatDateIndo, formatIDR } from '../utils/constants';
 import { recordedBy } from '../utils/members';
@@ -8,6 +8,8 @@ interface TransactionCardProps {
   tx: Transaction;
   onViewDetail: (tx: Transaction) => void;
   onEdit?: (tx: Transaction) => void;
+  /** Start a new transaction with this one's details. */
+  onCopy?: (tx: Transaction) => void;
   onDelete?: (tx: Transaction) => void;
   /** Off when the card sits under a day heading that already shows the date. */
   showDate?: boolean;
@@ -18,6 +20,7 @@ export const TransactionCard: React.FC<TransactionCardProps> = ({
   tx,
   onViewDetail,
   onEdit,
+  onCopy,
   onDelete,
   showDate = true,
 }) => {
@@ -63,7 +66,7 @@ export const TransactionCard: React.FC<TransactionCardProps> = ({
           </p>
           {tx.notes && <p className="mt-1 text-[11px] text-slate-500 break-words">{tx.notes}</p>}
 
-          {(hasDetail || onEdit || onDelete) && (
+          {(hasDetail || onEdit || onCopy || onDelete) && (
             <div className="mt-1 -mr-2 flex items-center justify-end">
               {hasDetail && (
                 <button
@@ -73,6 +76,17 @@ export const TransactionCard: React.FC<TransactionCardProps> = ({
                   className="w-10 h-10 flex items-center justify-center rounded-lg text-slate-400 hover:text-teal-700 hover:bg-teal-50"
                 >
                   <Eye className="w-4 h-4" />
+                </button>
+              )}
+              {onCopy && (
+                <button
+                  type="button"
+                  onClick={() => onCopy(tx)}
+                  aria-label={`Salin ${tx.merchant}`}
+                  title="Salin jadi transaksi baru"
+                  className="w-10 h-10 flex items-center justify-center rounded-lg text-slate-400 hover:text-emerald-700 hover:bg-emerald-50"
+                >
+                  <Copy className="w-4 h-4" />
                 </button>
               )}
               {onEdit && (

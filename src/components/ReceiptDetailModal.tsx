@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useModalKeys } from '../hooks/useModalKeys';
 import { X, Receipt, Store, Calendar, CreditCard, Tag, FileText, Download } from 'lucide-react';
 import { Transaction } from '../types';
 import { fetchReceiptImage } from '../services/firestoreService';
@@ -42,6 +43,8 @@ export const ReceiptDetailModal: React.FC<ReceiptDetailModalProps> = ({
       isCurrent = false;
     };
   }, [userId, transactionId, needsImageFetch]);
+
+  useModalKeys(Boolean(transaction), { onClose });
 
   if (!transaction) return null;
 

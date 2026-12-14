@@ -7,6 +7,7 @@ import {
   Plus,
   Eye,
   Trash2,
+  Copy,
   Edit2,
   Receipt,
   ArrowUpDown,
@@ -36,6 +37,8 @@ interface TransactionsViewProps {
   onOpenReceiptScanner: (day?: string) => void;
   onSelectTransactionForDetail: (tx: Transaction) => void;
   onDeleteTransaction: (id: string) => void;
+  /** Opens the form with this transaction's details as a new transaction dated today. */
+  onCopyTransaction: (tx: Transaction) => void;
   onResetData: () => void;
   onExportCsv: () => Promise<void>;
   history: {
@@ -57,6 +60,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
   onOpenReceiptScanner,
   onSelectTransactionForDetail,
   onDeleteTransaction,
+  onCopyTransaction,
   onResetData,
   onExportCsv,
   history,
@@ -216,6 +220,15 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
               <Eye className="w-3.5 h-3.5" />
             </button>
           ) : null}
+
+          <button
+            onClick={() => onCopyTransaction(tx)}
+            className="p-1.5 rounded-lg text-slate-400 hover:text-emerald-700 hover:bg-emerald-50"
+            title="Salin jadi transaksi baru"
+            aria-label={`Salin ${tx.merchant}`}
+          >
+            <Copy className="w-3.5 h-3.5" />
+          </button>
 
           <button
             onClick={() => onOpenManualModal(tx)}
@@ -473,6 +486,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                           showDate={false}
                           onViewDetail={onSelectTransactionForDetail}
                           onEdit={onOpenManualModal}
+                          onCopy={onCopyTransaction}
                           onDelete={confirmDelete}
                         />
                       ))}
@@ -488,6 +502,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                     tx={tx}
                     onViewDetail={onSelectTransactionForDetail}
                     onEdit={onOpenManualModal}
+                    onCopy={onCopyTransaction}
                     onDelete={confirmDelete}
                   />
                 ))}
@@ -548,6 +563,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
           onAddWithAi={(date) => onOpenSmartText(date)}
           onScanReceipt={(date) => onOpenReceiptScanner(date)}
           onEdit={(tx) => onOpenManualModal(tx)}
+          onCopy={onCopyTransaction}
           onDelete={confirmDelete}
           onViewDetail={onSelectTransactionForDetail}
         />
