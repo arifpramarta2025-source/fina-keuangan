@@ -1,6 +1,12 @@
 /** POST /api/ai/chat and /api/ai/chat/stream: Finn, the chat assistant. */
 import { Router, type Request, type Response } from 'express';
-import { callGemini, openGeminiStream, respondIfQuotaExhausted } from '../gemini.ts';
+import {
+  callGemini,
+  openGeminiStream,
+  respondIfQuotaExhausted,
+  type GeminiRequest,
+} from '../gemini.ts';
+import { describeGeminiFailure } from '../geminiFailure.ts';
 import { streamGeminiToResponse } from '../chatStream.ts';
 
 export const chatRouter = Router();
@@ -10,10 +16,30 @@ const router = chatRouter;
  * 4. FINA Bot (Interactive AI Financial Assistant "Finn")
  * Chatbot with contextual ledger awareness and optional Google Search grounding.
  */
-export function buildChatRequest(body: any): { contents: any; config: any } {
+/** The body the browser posts. Only `message` is checked before this runs. */
+interface ChatBody {
+  message: string;
+  history?: unknown;
+  financialContext?: unknown;
+  enableSearch?: boolean;
+}
+
+/** One earlier turn, as the browser sends it. Anything not from the user counts as Finn. */
+function toTurn(item: unknown): { role: 'user' | 'model'; text: string } {
+  const turn = (typeof item === 'object' && item !== null ? item : {}) as {
+    role?: unknown;
+    content?: unknown;
+  };
+  return {
+    role: turn.role === 'user' ? 'user' : 'model',
+    text: typeof turn.content === 'string' ? turn.content : '',
+  };
+}
+
+export function buildChatRequest(body: ChatBody): Required<GeminiRequest> {
   const { message, history = [], financialContext, enableSearch = false } = body;
 
-  const systemInstruction = `Anda adalah "Finn", Financial Agent AI cerdas dari FINA (WPU FinAgent), didesain dengan semangat edukasi modern ala Web Programming Unpas (Sandhika Galih).
+  const systemInstruction = `Anda adalah "Finn", asisten keuangan pribadi di aplikasi FINA.
 Kepribadian Anda:
 - Ramah, cermat, empatik, bijaksana, dan solutif.
 - Menggunakan Bahasa Indonesia yang luwes, jelas, dan tidak kaku (bisa memanggil "kamu" atau "Anda" secara sopan).
@@ -48,10 +74,8 @@ ${JSON.stringify(financialContext || {})}`;
   // Append prior history
   if (Array.isArray(history)) {
     for (const item of history.slice(-8)) {
-      contents.push({
-        role: item.role === 'user' ? 'user' : 'model',
-        parts: [{ text: item.content || '' }],
-      });
+      const turn = toTurn(item);
+      contents.push({ role: turn.role, parts: [{ text: turn.text }] });
     }
   }
 
@@ -61,9 +85,7 @@ ${JSON.stringify(financialContext || {})}`;
     parts: [{ text: message }],
   });
 
-  const config: any = {
-    systemInstruction,
-  };
+  const config: GeminiRequest['config'] = { systemInstruction };
 
   if (enableSearch) {
     config.tools = [{ googleSearch: {} }];
@@ -92,13 +114,12 @@ router.post('/chat', async (req: Request, res: Response) => {
       reply,
       groundingMetadata: response.candidates?.[0]?.groundingMetadata || null,
     });
-  } catch (error: any) {
+  } catch (error) {
     if (respondIfQuotaExhausted(error, res)) return;
     console.error('Error in FINA bot chat:', error);
-    return res.status(500).json({
-      error: 'Terjadi kendala saat menghubungi asisten AI Finn',
-      details: error?.message || 'Unknown error',
-    });
+    return res
+      .status(500)
+      .json({ error: `Finn belum bisa menjawab. ${describeGeminiFailure(error)}` });
   }
 });
 
@@ -110,9 +131,9 @@ router.post('/chat/stream', async (req: Request, res: Response) => {
   try {
     const chat = buildChatRequest(req.body);
     await streamGeminiToResponse(res, (signal) => openGeminiStream(chat, signal));
-  } catch (error: any) {
+  } catch (error) {
     if (respondIfQuotaExhausted(error, res)) return;
     console.error('Error opening Finn stream:', error);
-    res.status(500).json({ error: 'Terjadi kendala saat menghubungi asisten AI Finn' });
+    res.status(500).json({ error: `Finn belum bisa menjawab. ${describeGeminiFailure(error)}` });
   }
 });

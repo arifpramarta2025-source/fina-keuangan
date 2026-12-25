@@ -43,12 +43,24 @@ test('Catat AI still works without a key, through the local parser', async () =>
   assert.equal(response.status, 200);
   assert.equal(json.data.amount, 25000);
   assert.equal(json.data.date, '2026-11-13');
+  assert.equal(json.source, 'local', 'the browser is told the AI did not write this');
 });
 
 test('the AI routes explain that the key is missing', async () => {
   const cases: Array<[string, unknown]> = [
     ['/parse-receipt', { imageBase64: 'AAAA', mimeType: 'image/png' }],
-    ['/audit', { summary: {}, transactions: [], budgetSettings: {} }],
+    [
+      '/audit',
+      {
+        facts: {
+          period: { month: '2026-11' },
+          totals: { income: 1 },
+          score: { value: 50 },
+          allocation: {},
+          emergencyFund: {},
+        },
+      },
+    ],
     ['/chat', { message: 'halo' }],
     ['/chat/stream', { message: 'halo' }],
   ];
@@ -63,6 +75,7 @@ test('the AI routes explain that the key is missing', async () => {
 test('bad input is refused before any AI call', async () => {
   assert.equal((await post('/parse-text', { text: '' })).status, 400);
   assert.equal((await post('/parse-receipt', {})).status, 400);
+  assert.equal((await post('/audit', { summary: {}, transactions: [] })).status, 400);
   assert.equal((await post('/chat', { message: '' })).status, 400);
   assert.equal((await post('/chat/stream', { message: 'x'.repeat(4001) })).status, 400);
 });

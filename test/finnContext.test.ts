@@ -142,7 +142,8 @@ test('every loaded month gets its own summary, newest first', () => {
   assert.equal(november.totalIncome, 9_000_000);
   assert.equal(november.totalExpense, 3_500_000);
   assert.equal(november.netCashflow, 5_500_000);
-  assert.equal(november.savingsRate, 61.1);
+  // Rp5,5 juta left unspent plus Rp1 juta set aside, out of Rp9 juta.
+  assert.equal(november.savingsRate, 72.2);
   assert.equal(november.needsTotal, 2_500_000);
   assert.equal(november.savingsTotal, 1_000_000);
   assert.equal(november.topExpenseCategories[0].category, 'Tempat Tinggal');
@@ -263,8 +264,10 @@ test('the server explains the new context to Finn and passes it on', async () =>
   const financialContext = build('November?');
   const { config } = buildChatRequest({ message: 'November?', financialContext });
 
+  const instruction = String(config.systemInstruction);
+
   for (const key of ['monthlySummaries', 'focusedMonthTransactions', 'hasUnloadedOlderHistory']) {
-    assert.ok(config.systemInstruction.includes(key), key);
+    assert.ok(instruction.includes(key), key);
   }
-  assert.ok(config.systemInstruction.includes(JSON.stringify(financialContext)));
+  assert.ok(instruction.includes(JSON.stringify(financialContext)));
 });

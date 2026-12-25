@@ -24,11 +24,13 @@ Anda; langkahnya ada di bagian _Memakai Fina untuk diri sendiri_.
 - **Keyboard di pop up**: Enter untuk menyimpan, Esc untuk menutup.
 - **Salin transaksi** dari Riwayat: detailnya sama, tanggal menjadi hari ini, tinggal ubah yang
   perlu.
-- **Dashboard** bulan berjalan: arus kas harian, distribusi kategori, alokasi 50/30/20.
+- **Dashboard** bulan berjalan: arus kas harian, distribusi kategori, alokasi 50/30/20, dan
+  tren bulanan dari bulan yang sudah dimuat (sampai 12 bulan bila diminta).
 - **Finn**, asisten chat dengan jawaban bertahap. Finn membaca ringkasan setiap bulan yang sudah
   dimuat (3 bulan terakhir, atau lebih jika riwayat lama dimuat di Riwayat), plus rincian
   transaksi bulan yang disebut di pertanyaan, misalnya "November" atau "bulan lalu".
-- **Audit** kesehatan keuangan oleh AI.
+- **Audit** kesehatan keuangan per bulan. Skor dan rasio dihitung aplikasi dari transaksi
+  (`src/utils/auditMetrics.ts`); AI hanya menulis penjelasan dan saran dari angka itu.
 - **Riwayat** dengan pencarian, filter, ekspor CSV, dan Log Aktivitas.
 - **Pengaturan** anggaran, kategori dan subkategori, serta cadangan dan pemulihan data.
 
@@ -57,9 +59,19 @@ server/
   routes/              Satu file per rute AI: parseText, parseReceipt, audit, chat
 firestore.rules        Aturan siapa boleh membaca dan menulis data
 src/
-  App.tsx              Kerangka aplikasi: login, pemuatan data, navigasi
-  components/          Layar dan bagian tampilan
-  hooks/               Logika tampilan yang dipakai ulang
+  App.tsx              Kerangka aplikasi: memilih layar dan membagikan data ke tiap tab
+  components/          Layar dan bagian tampilan; satu file per layar, kartu, atau pop up
+    dashboard/           Kartu-kartu dashboard; DashboardView hanya menyusunnya
+    transactions/        Bagian halaman Riwayat: baris tabel, filter, pemuat riwayat lama
+    chartDetail/         Isi pop up rincian harian dan rincian kategori
+    categories/          Bagian pengaturan kategori: form ganti nama, daftar subkategori
+    AppShell.tsx         Layar tunggu, banner, dan footer
+    EntryModals.tsx      Semua pop up pencatatan
+  hooks/               State dan aksi yang dipakai layar
+    useLedgerSession       Login, buku kas, dan data langsung dari Firestore
+    useTransactionActions  Simpan, hapus, ekspor, dan Hapus Semua
+    useEntryModals         Pop up mana yang terbuka dan dengan isi apa
+    useCategoryEditor      Tambah, sembunyikan, dan ganti nama kategori
   services/
     firestoreService.ts   Daftar fungsi Firestore yang dipakai komponen
     firestore/            Isinya per topik: transactions, settings, activity, ledger, backup
@@ -71,7 +83,8 @@ e2e/                   Uji browser dan rules terhadap emulator Firebase
 
 Aturan umumnya: perhitungan dan aturan bisnis ditulis di `src/utils` agar bisa diuji tanpa
 browser, komponen hanya mengurus tampilan, dan semua akses Firestore lewat
-`src/services/firestoreService.ts`.
+`src/services/firestoreService.ts`. Panduan lengkap untuk mengubah kode ada di
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Memakai Fina untuk diri sendiri
 
@@ -100,14 +113,14 @@ Anda pakai sehari-hari, transaksi yang dicatat di sini adalah transaksi sungguha
 
 ## Perintah
 
-| Perintah         | Fungsi                                  |
-| ---------------- | --------------------------------------- |
-| `npm run dev`    | Menjalankan server pengembangan         |
-| `npm run lint`   | Memeriksa tipe TypeScript               |
-| `npm test`       | Menjalankan test unit                   |
-| `npm run build`  | Membangun aplikasi ke folder `dist`     |
-| `npm run format` | Merapikan format kode dengan Prettier   |
-| `npm run e2e`    | Menjalankan uji browser, lihat di bawah |
+| Perintah         | Fungsi                                   |
+| ---------------- | ---------------------------------------- |
+| `npm run dev`    | Menjalankan server pengembangan          |
+| `npm run lint`   | Memeriksa tipe (tsc) dan aturan (oxlint) |
+| `npm test`       | Menjalankan test unit                    |
+| `npm run build`  | Membangun aplikasi ke folder `dist`      |
+| `npm run format` | Merapikan format kode dengan Prettier    |
+| `npm run e2e`    | Menjalankan uji browser, lihat di bawah  |
 
 ## Uji browser
 
@@ -126,7 +139,9 @@ npm run e2e -- categories    # hanya file yang namanya memuat kata itu
 
 Untuk salinan Anda sendiri (repo ini tidak ditayangkan):
 
-1. Perubahan dikerjakan di branch, lalu digabung ke `main` lewat pull request.
+1. Perubahan dikerjakan di branch, lalu digabung ke `main` lewat pull request. GitHub Actions
+   (`.github/workflows/ci.yml`) menjalankan format, lint, test unit, build, dan uji browser
+   pada setiap pull request.
 2. Di Google AI Studio: **Pull** dari GitHub, lalu **Publish**.
 
 Dua hal tidak ikut otomatis saat Publish:
@@ -161,6 +176,11 @@ Semua data ada di bawah akun pemilik. Anggota lain mengakses buku kas yang sama.
   sama**: `src/utils/members.ts` dan `firestore.rules`.
 - Server memeriksa token login pada setiap permintaan AI dan membatasi 30 permintaan per menit.
 - Log Aktivitas tidak bisa diubah atau dihapus dari aplikasi.
+- Rules menolak transaksi yang nominalnya bukan angka, tanggalnya bukan `YYYY-MM-DD`, atau
+  tipenya tidak dikenal.
+- Rules juga memeriksa bentuk dokumen pengaturan: angka anggaran harus angka dalam rentang
+  wajar, daftar kategori dan riwayat chat harus berupa daftar, dan struk harus berisi gambar.
+  Cerminannya di kode ada di `src/utils/settingRules.ts`; ubah keduanya bersama.
 - Chat Finn bersifat pribadi per akun.
 - Data yang dikirim ke Gemini mengikuti ketentuan paket Gemini yang dipakai. Pada paket
   gratis, Google dapat memakai dan meninjau konten tersebut.
@@ -175,5 +195,7 @@ Semua data ada di bawah akun pemilik. Anggota lain mengakses buku kas yang sama.
 
 `metadata.json`, `firebase-applet-config.json`, `firebase-blueprint.json`, `index.html`,
 `vite.config.ts`, dan `tsconfig.json` berasal dari AI Studio dan sengaja tidak dirapikan.
+Yang diubah dari aslinya hanya judul dan ikon di `index.html`, pemeriksaan tipe ketat di
+`tsconfig.json`, dan pemisahan berkas library di `vite.config.ts`.
 `firebase-blueprint.json` belum menggambarkan buku kas bersama dan Log Aktivitas.
 `firebase-applet-config.json` di repo ini hanya berisi contoh dan harus diisi sendiri.

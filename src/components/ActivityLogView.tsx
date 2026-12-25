@@ -84,14 +84,14 @@ export const ActivityLogView: React.FC<ActivityLogViewProps> = ({ ledgerId }) =>
               <p className="min-w-0 text-slate-800 break-words">
                 <strong className="text-slate-900">{entry.actorName}</strong> {entry.summary}
               </p>
-              <time className="shrink-0 text-[11px] text-slate-400">{formatTime(entry.at)}</time>
+              <time className="shrink-0 text-xs text-slate-400">{formatTime(entry.at)}</time>
             </div>
             {entry.changes && entry.changes.length > 0 && (
               <details className="mt-1">
-                <summary className="cursor-pointer text-[11px] text-slate-500">
+                <summary className="cursor-pointer text-xs text-slate-500">
                   {entry.changes.length} rincian
                 </summary>
-                <ul className="mt-1 space-y-0.5 text-[11px] text-slate-600">
+                <ul className="mt-1 space-y-0.5 text-xs text-slate-600">
                   {entry.changes.map((change) => (
                     <li key={change.label} className="break-words">
                       <span className="font-medium">{change.label}:</span>{' '}

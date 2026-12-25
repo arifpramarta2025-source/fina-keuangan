@@ -115,11 +115,11 @@ export const MerchantField: React.FC<MerchantFieldProps> = ({
                   <span className="text-xs font-semibold text-slate-900 truncate">
                     {suggestion.merchant}
                   </span>
-                  <span className="text-[11px] font-semibold text-slate-700 whitespace-nowrap">
+                  <span className="text-xs font-semibold text-slate-700 whitespace-nowrap">
                     {formatIDR(suggestion.lastAmount)}
                   </span>
                 </div>
-                <div className="text-[10px] text-slate-500 truncate">
+                <div className="text-[11px] text-slate-500 truncate">
                   {[suggestion.category, suggestion.subCategory].filter(Boolean).join(' · ')}
                   {' · '}
                   {suggestion.count}x, terakhir {formatDateIndo(suggestion.lastDate)}

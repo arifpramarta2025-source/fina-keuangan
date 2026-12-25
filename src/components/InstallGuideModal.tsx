@@ -1,16 +1,6 @@
 import React, { useState } from 'react';
 import { useModalKeys } from '../hooks/useModalKeys';
-import {
-  X,
-  Smartphone,
-  Copy,
-  Check,
-  ExternalLink,
-  ShieldCheck,
-  Sparkles,
-  Download,
-  Laptop,
-} from 'lucide-react';
+import { X, Smartphone, Copy, Check, ShieldCheck } from 'lucide-react';
 
 interface InstallGuideModalProps {
   isOpen: boolean;
@@ -65,7 +55,7 @@ export const InstallGuideModal: React.FC<InstallGuideModalProps> = ({ isOpen, on
           <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
             <div>
               <span className="font-bold text-slate-800 block text-xs">1. Salin Link Aplikasi</span>
-              <p className="text-[11px] text-slate-500 mt-0.5">
+              <p className="text-xs text-slate-500 mt-0.5">
                 Buka link ini di HP, lalu login dengan akun Google Anda:
               </p>
             </div>
@@ -110,7 +100,7 @@ export const InstallGuideModal: React.FC<InstallGuideModalProps> = ({ isOpen, on
                   <span className="w-2 h-2 rounded-full bg-emerald-500" />
                   Di Android (Google Chrome):
                 </div>
-                <ol className="list-decimal pl-4 space-y-1 text-slate-600 text-[11px] leading-relaxed">
+                <ol className="list-decimal pl-4 space-y-1 text-slate-600 text-xs leading-relaxed">
                   <li>Buka link aplikasi di Chrome.</li>
                   <li>
                     Tekan ikon <strong>Titik Tiga (⋮)</strong> di pojok kanan atas.
@@ -129,7 +119,7 @@ export const InstallGuideModal: React.FC<InstallGuideModalProps> = ({ isOpen, on
                   <span className="w-2 h-2 rounded-full bg-blue-500" />
                   Di iPhone / iPad (Safari):
                 </div>
-                <ol className="list-decimal pl-4 space-y-1 text-slate-600 text-[11px] leading-relaxed">
+                <ol className="list-decimal pl-4 space-y-1 text-slate-600 text-xs leading-relaxed">
                   <li>Buka link aplikasi di Safari.</li>
                   <li>
                     Tekan tombol <strong>Bagikan / Share</strong> (kotak panah ke atas di bawah
@@ -154,7 +144,7 @@ export const InstallGuideModal: React.FC<InstallGuideModalProps> = ({ isOpen, on
               <span className="font-bold text-emerald-950 block">
                 Privat & Tersinkron di Akun Anda
               </span>
-              <p className="text-slate-600 text-[11px] leading-relaxed">
+              <p className="text-slate-600 text-xs leading-relaxed">
                 Transaksi tersimpan di Firestore dan hanya bisa dibuka oleh akun Anda, jadi data di
                 laptop dan HP selalu sama.
               </p>

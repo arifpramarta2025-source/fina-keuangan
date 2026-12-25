@@ -2,8 +2,10 @@
 import { Router, type Request, type Response } from 'express';
 import { Type } from '@google/genai';
 import { callGemini, respondIfQuotaExhausted } from '../gemini.ts';
+import { describeGeminiFailure } from '../geminiFailure.ts';
 import { readCurrentDate } from '../requestDate.ts';
 import { normalizeDate } from '../../src/utils/dates.ts';
+import { PAYMENT_METHODS } from '../../src/utils/constants.ts';
 import { buildSubCategoryGuide, resolveAiCategoryLists } from '../../src/utils/categories.ts';
 
 export const parseReceiptRouter = Router();
@@ -28,7 +30,7 @@ router.post('/parse-receipt', async (req: Request, res: Response) => {
     const todayStr = readCurrentDate(currentDate);
 
     // Clean base64 prefix if present
-    const cleanBase64 = imageBase64.replace(/^data:[a-zA-Z0-9\/\-+.]+;base64,/, '');
+    const cleanBase64 = imageBase64.replace(/^data:[a-zA-Z0-9/\-+.]+;base64,/, '');
 
     const resolvedMimeType = mimeType.includes('pdf')
       ? 'application/pdf'
@@ -44,7 +46,7 @@ router.post('/parse-receipt', async (req: Request, res: Response) => {
     };
 
     const textPart = {
-      text: `Anda adalah OCR & Invoice/Receipt Financial Parser cerdas untuk FINA (WPU FinAgent).
+      text: `Anda adalah OCR & Invoice/Receipt Financial Parser cerdas untuk FINA.
 Analisis gambar struk, bukti invoice digital, bukti transfer, atau dokumen PDF pembayaran ini secara teliti (misalnya invoice belanja Tokopedia, Shopee, Bukalapak, Blibli, tagihan listrik PLN, bukti transfer m-banking, bill restoran, atau struk fisik).
 
 Ekstrak semua informasi penting:
@@ -53,14 +55,14 @@ Ekstrak semua informasi penting:
 3. Total Pembayaran Akhir / Grand Total (bilangan bulat Rupiah)
 4. Subtotal produk dan Pajak / PPN / Biaya Pengiriman / Biaya Layanan jika tertera
 5. Daftar Item / Produk yang dibeli berserta kuantitas (qty) dan harga satuan/total
-6. Metode pembayaran jika tertera (BCA Virtual Account, GoPay, OVO, QRIS, Kartu Debit/Kredit, dll)
+6. Metode pembayaran, pilih satu dari: ${PAYMENT_METHODS.join(', ')}. GoPay, OVO, DANA, ShopeePay, dan QRIS masuk 'QRIS / E-Wallet'; virtual account dan m-banking masuk 'Transfer Bank'. Jika tidak tertera, kosongkan.
 7. Kategori pengeluaran yang paling tepat dari daftar ini: ${lists.expense.join(', ')}
 8. Subkategori. Hanya diisi untuk kategori berikut dan harus sama persis dengan daftarnya. Untuk kategori lain, kosongkan.
 ${buildSubCategoryGuide(lists)}
 9. Klasifikasi anggaran: 'needs' (kebutuhan), 'wants' (keinginan), 'savings'`,
     };
 
-    let parsedJson: any = null;
+    let parsedJson: Record<string, unknown> | null = null;
 
     try {
       const response = await callGemini({
@@ -93,7 +95,11 @@ ${buildSubCategoryGuide(lists)}
                 description:
                   'Subkategori dari daftar, kosong jika kategorinya tidak punya subkategori',
               },
-              paymentMethod: { type: Type.STRING, description: 'Metode pembayaran tertera' },
+              paymentMethod: {
+                type: Type.STRING,
+                enum: [...PAYMENT_METHODS],
+                description: 'Metode pembayaran tertera',
+              },
               items: {
                 type: Type.ARRAY,
                 items: {
@@ -108,28 +114,32 @@ ${buildSubCategoryGuide(lists)}
                 },
               },
               notes: { type: Type.STRING, description: 'Catatan tambahan atau no. struk/invoice' },
-              budgetClassification: { type: Type.STRING, description: "'needs' atau 'wants'" },
+              budgetClassification: {
+                type: Type.STRING,
+                enum: ['needs', 'wants', 'savings'],
+                description: 'Klasifikasi anggaran',
+              },
             },
             required: ['merchant', 'totalAmount', 'category'],
           },
         },
       });
 
-      parsedJson = JSON.parse(response.text || '{}');
-      parsedJson.date = normalizeDate(parsedJson.date) ?? '';
+      const draft: Record<string, unknown> = JSON.parse(response.text || '{}');
+      draft.date = normalizeDate(draft.date) ?? '';
+      parsedJson = draft;
     } catch (ocrErr) {
       // Never invent a receipt: the owner must see that reading it failed.
       console.warn('Receipt OCR failed:', ocrErr);
       if (respondIfQuotaExhausted(ocrErr, res)) return;
-      return res.status(502).json({ error: 'Struk belum bisa dibaca AI. Silakan coba lagi' });
+      return res
+        .status(502)
+        .json({ error: `Struk belum bisa dibaca AI. ${describeGeminiFailure(ocrErr)}` });
     }
 
     return res.json({ success: true, data: parsedJson });
-  } catch (error: any) {
+  } catch (error) {
     console.error('Error parsing receipt:', error);
-    return res.status(500).json({
-      error: 'Gagal membaca struk/nota pembayaran',
-      details: error?.message || 'Unknown error',
-    });
+    return res.status(500).json({ error: 'Gagal membaca struk/nota pembayaran' });
   }
 });

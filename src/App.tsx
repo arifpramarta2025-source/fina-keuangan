@@ -1,558 +1,229 @@
-import React, { useMemo, useState, useEffect } from 'react';
-import { onAuthStateChanged, signOut, User } from 'firebase/auth';
-import { Loader2 } from 'lucide-react';
-import { auth } from './services/firebase';
+import { Suspense, lazy, useState } from 'react';
+import { confirmWrite, saveBudgetToFirestore } from './services/firestoreService';
 import {
-  subscribeToRecentTransactions,
-  fetchEveryTransaction,
-  addTransactionToFirestore,
-  updateTransactionInFirestore,
-  deleteTransactionFromFirestore,
-  subscribeToUserBudget,
-  saveBudgetToFirestore,
-  migrateLocalInsights,
-  recordActivity,
-  resolveLedger,
-  setActivityActor,
-  LedgerLookup,
-  subscribeToCategoryConfig,
-  confirmWrite,
-  DEFAULT_CLEAN_BUDGET,
-} from './services/firestoreService';
+  AppFooter,
+  Banner,
+  LedgerBlockedScreen,
+  LoadingScreen,
+  TabFallback,
+} from './components/AppShell';
+import { DashboardView } from './components/DashboardView';
+import { EntryModals } from './components/EntryModals';
 import { LoginView } from './components/LoginView';
 import { Navbar, ActiveTab } from './components/Navbar';
-import { DashboardView } from './components/DashboardView';
-import { FinaBotView } from './components/FinaBotView';
-import { AuditView } from './components/AuditView';
 import { TransactionsView } from './components/TransactionsView';
-import { BudgetSettingsView } from './components/BudgetSettingsView';
-import { BackupPanel } from './components/BackupPanel';
-import { CategorySettingsPanel } from './components/CategorySettingsPanel';
-import { SmartTextModal } from './components/SmartTextModal';
-import { ReceiptScannerModal } from './components/ReceiptScannerModal';
-import { ManualTransactionModal } from './components/ManualTransactionModal';
-import { TransactionHistoryProvider } from './hooks/useTransactionHistory';
-import { ReceiptDetailModal } from './components/ReceiptDetailModal';
-import { InstallGuideModal } from './components/InstallGuideModal';
-import { Transaction, TransactionType, BudgetSettings } from './types';
-import { calculateSummary, exportTransactionsCSV } from './utils/storage';
-import { getLocalMonthKey } from './utils/constants';
-import {
-  RECENT_MONTHS,
-  mergeTransactions,
-  monthStart,
-  touchesOlderHistory,
-} from './utils/transactionWindow';
-import { useOlderTransactions } from './hooks/useOlderTransactions';
-import { chatDocumentId, findMember } from './utils/members';
 import { CategoryProvider } from './hooks/useCategories';
-import { CategoryConfig, buildDefaultCategories, categoryColor } from './utils/categories';
+import { useEntryModals } from './hooks/useEntryModals';
+import { useLedgerSession } from './hooks/useLedgerSession';
+import { useTransactionActions } from './hooks/useTransactionActions';
+import { categoryColor } from './utils/categories';
+import { getLocalMonthKey } from './utils/constants';
+import { calculateSummary } from './utils/storage';
 
+// Tabs other than the first screen load when they are first opened.
+const FinaBotView = lazy(() =>
+  import('./components/FinaBotView').then((module) => ({ default: module.FinaBotView }))
+);
+const AuditView = lazy(() =>
+  import('./components/AuditView').then((module) => ({ default: module.AuditView }))
+);
+const BudgetSettingsView = lazy(() =>
+  import('./components/BudgetSettingsView').then((module) => ({
+    default: module.BudgetSettingsView,
+  }))
+);
+const BackupPanel = lazy(() =>
+  import('./components/BackupPanel').then((module) => ({ default: module.BackupPanel }))
+);
+const CategorySettingsPanel = lazy(() =>
+  import('./components/CategorySettingsPanel').then((module) => ({
+    default: module.CategorySettingsPanel,
+  }))
+);
+
+/**
+ * The frame of the app: decides which screen to show and hands each tab its data.
+ * Data comes from useLedgerSession, writes go through useTransactionActions, and the pop ups
+ * live in useEntryModals.
+ */
 export default function App() {
-  const [currentUser, setCurrentUser] = useState<User | null>(null);
-  const [isAuthLoading, setIsAuthLoading] = useState<boolean>(true);
+  const session = useLedgerSession();
+  const { ledger, ledgerId, transactions, history, budgetSettings, categoryConfig } = session;
+  const actions = useTransactionActions({
+    ledgerId,
+    transactions,
+    windowStart: session.windowStart,
+    refreshHistory: history.refresh,
+  });
+  const modals = useEntryModals();
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
-  const [recentTransactions, setRecentTransactions] = useState<Transaction[]>([]);
-  const [budgetSettings, setBudgetSettings] = useState<BudgetSettings>(DEFAULT_CLEAN_BUDGET);
-  const [isTransactionsLoaded, setIsTransactionsLoaded] = useState(false);
-  const [isBudgetLoaded, setIsBudgetLoaded] = useState(false);
-  const [categoryConfig, setCategoryConfig] = useState<CategoryConfig>(buildDefaultCategories);
-  const [categoryStatus, setCategoryStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
-  const [hasDataError, setHasDataError] = useState(false);
+  const [dashboardMonth, setDashboardMonth] = useState<string>(() => getLocalMonthKey());
 
-  // Modals state
-  const [isSmartTextOpen, setIsSmartTextOpen] = useState(false);
-  const [smartTextInitial, setSmartTextInitial] = useState('');
-  const [isReceiptScannerOpen, setIsReceiptScannerOpen] = useState(false);
-  // The day a new AI or receipt transaction belongs to, when started from that day's page.
-  const [chosenDay, setChosenDay] = useState<string | null>(null);
-  const [isManualModalOpen, setIsManualModalOpen] = useState(false);
-  const [isInstallGuideOpen, setIsInstallGuideOpen] = useState(false);
-  const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
-  const [copySource, setCopySource] = useState<Transaction | null>(null);
-  const [manualPreset, setManualPreset] = useState<{ date: string; type: TransactionType } | null>(
-    null
-  );
-  const [selectedReceiptDetail, setSelectedReceiptDetail] = useState<Transaction | null>(null);
-
-  const [ledger, setLedger] = useState<LedgerLookup | null>(null);
-  const [ledgerError, setLedgerError] = useState(false);
-  const ledgerId = ledger?.status === 'ready' ? ledger.ledgerId : null;
-
-  const windowStart = useMemo(() => monthStart(new Date(), RECENT_MONTHS - 1), []);
-  const history = useOlderTransactions(ledgerId, windowStart);
-  const transactions = useMemo(
-    () => mergeTransactions(recentTransactions, history.older),
-    [recentTransactions, history.older]
-  );
-
-  // 1. Firebase Authentication Listener (Strictly restricted to Fina's members)
-  useEffect(() => {
-    const unsubscribeAuth = onAuthStateChanged(auth, async (user) => {
-      if (user && findMember(user.email)) {
-        setCurrentUser(user);
-      } else {
-        if (user) {
-          console.warn('Unauthorized user blocked:', user.email);
-          await signOut(auth);
-        }
-        setCurrentUser(null);
-        setLedger(null);
-        setLedgerError(false);
-        setActivityActor(null, false);
-        setRecentTransactions([]);
-        setBudgetSettings(DEFAULT_CLEAN_BUDGET);
-        setCategoryConfig(buildDefaultCategories());
-        setCategoryStatus('loading');
-        setIsTransactionsLoaded(false);
-        setIsBudgetLoaded(false);
-        setHasDataError(false);
-      }
-      setIsAuthLoading(false);
-    });
-
-    return () => unsubscribeAuth();
-  }, []);
-
-  // 2. Find the shared ledger and who is writing to it
-  useEffect(() => {
-    const member = findMember(currentUser?.email);
-    if (!currentUser || !member) return;
-
-    let isCurrent = true;
-    setLedgerError(false);
-    resolveLedger(currentUser.uid, member.isLedgerOwner)
-      .then((result) => {
-        if (!isCurrent) return;
-        setActivityActor(
-          {
-            uid: currentUser.uid,
-            name: member.name,
-            chatDocumentId: chatDocumentId(member, currentUser.uid),
-          },
-          result.status === 'ready' && result.logEnabled
-        );
-        setLedger(result);
-      })
-      .catch((error) => {
-        console.error('Failed finding the ledger:', error);
-        if (isCurrent) setLedgerError(true);
-      });
-
-    return () => {
-      isCurrent = false;
-    };
-  }, [currentUser]);
-
-  // 3. Real-time Firestore Subscriptions (Transactions & Budget)
-  useEffect(() => {
-    if (!ledgerId) return;
-
-    migrateLocalInsights(ledgerId).catch((error) => {
-      console.error('Failed moving local chat and audit data to Firestore:', error);
-    });
-
-    // Real-time listener for personal transactions
-    const handleDataError = () => setHasDataError(true);
-
-    const unsubTx = subscribeToRecentTransactions(
-      ledgerId,
-      windowStart,
-      (txs) => {
-        setRecentTransactions(txs);
-        setIsTransactionsLoaded(true);
-        setHasDataError(false);
-      },
-      handleDataError
-    );
-
-    // Real-time listener for personal budget settings
-    const unsubBudget = subscribeToUserBudget(
-      ledgerId,
-      (budget) => {
-        setBudgetSettings(budget);
-        setIsBudgetLoaded(true);
-      },
-      handleDataError
-    );
-
-    const unsubCategories = subscribeToCategoryConfig(
-      ledgerId,
-      (config) => {
-        setCategoryConfig(config);
-        setCategoryStatus('ready');
-      },
-      () => {
-        setCategoryStatus('failed'); // Editing stays off so the built-in list cannot overwrite the real one.
-        handleDataError();
-      }
-    );
-
-    return () => {
-      unsubTx();
-      unsubBudget();
-      unsubCategories();
-    };
-  }, [ledgerId, windowStart]);
-
-  // Every "Bulan Ini" figure comes from the current month only
-  const currentMonth = getLocalMonthKey();
-  const monthlyTransactions = transactions.filter((tx) => tx.date.startsWith(currentMonth));
-  const summary = calculateSummary(monthlyTransactions, (category) =>
-    categoryColor(categoryConfig, category)
-  );
-
-  // Save new or edited transaction directly to Firestore
-  const handleSaveTransaction = async (
-    txData: Omit<Transaction, 'id' | 'createdAt'>,
-    editId?: string
-  ) => {
-    if (!ledgerId) return;
-
-    const previous = transactions.find((tx) => tx.id === editId);
-    if (editId) {
-      if (!previous) throw new Error('Transaksi tidak ditemukan. Muat ulang halaman.');
-      await confirmWrite(() => updateTransactionInFirestore(ledgerId, editId, txData, previous));
-    } else {
-      const newTx: Transaction = {
-        ...txData,
-        id: `tx-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-        createdAt: new Date().toISOString(),
-      };
-      await confirmWrite(() => addTransactionToFirestore(ledgerId, newTx));
-    }
-
-    if (touchesOlderHistory([previous?.date, txData.date], windowStart)) {
-      await history.refresh();
-    }
-  };
-
-  const handleDeleteTransaction = async (id: string) => {
-    const transaction = transactions.find((tx) => tx.id === id);
-    if (!ledgerId || !transaction) return;
-    try {
-      await confirmWrite(() => deleteTransactionFromFirestore(ledgerId, transaction));
-      if (touchesOlderHistory([transaction.date], windowStart)) {
-        await history.refresh();
-      }
-    } catch (error: any) {
-      window.alert(error?.message || 'Transaksi gagal dihapus. Silakan coba lagi.');
-    }
-  };
-
-  const handleExportCsv = async () => {
-    if (!ledgerId) return;
-    try {
-      exportTransactionsCSV(await fetchEveryTransaction(ledgerId));
-    } catch (error) {
-      console.error('Failed exporting transactions:', error);
-      window.alert(
-        'CSV gagal dibuat, tidak ada file yang diunduh. Periksa koneksi lalu coba lagi.'
-      );
-    }
-  };
-
-  const handleResetData = async () => {
-    if (!ledgerId) return;
-
-    let everyTransaction: Transaction[];
-    try {
-      // Deleting from the loaded list alone would leave older history behind.
-      everyTransaction = await fetchEveryTransaction(ledgerId);
-    } catch (error) {
-      console.error('Failed reading transactions before reset:', error);
-      window.alert('Data gagal dibaca, tidak ada yang dihapus. Periksa koneksi lalu coba lagi.');
-      return;
-    }
-
-    const confirmation = window.prompt(
-      `Tindakan ini menghapus permanen ${everyTransaction.length} transaksi dan tidak bisa dibatalkan. Unduh cadangan dulu di menu Anggaran.\n\nKetik HAPUS untuk melanjutkan.`
-    );
-    if (confirmation !== 'HAPUS') return;
-
-    try {
-      await recordActivity(ledgerId, {
-        action: 'delete_all',
-        summary: `Menjalankan Hapus Semua untuk ${everyTransaction.length} transaksi`,
-      });
-      for (const tx of everyTransaction) {
-        await confirmWrite(() => deleteTransactionFromFirestore(ledgerId, tx));
-      }
-    } catch (error: any) {
-      window.alert(error?.message || 'Sebagian transaksi gagal dihapus. Silakan cek Riwayat.');
-    } finally {
-      await history.refresh();
-    }
-  };
-
-  const handleOpenManualModal = (
-    txToEdit?: Transaction,
-    preset?: { date: string; type: TransactionType }
-  ) => {
-    setCopySource(null);
-    setEditingTransaction(txToEdit || null);
-    setManualPreset(txToEdit ? null : preset || null);
-    setIsManualModalOpen(true);
-  };
-
-  const handleCopyTransaction = (source: Transaction) => {
-    setEditingTransaction(null);
-    setManualPreset(null);
-    setCopySource(source);
-    setIsManualModalOpen(true);
-  };
-
-  const handleOpenSmartText = (initialText?: string, day?: string) => {
-    setSmartTextInitial(initialText || '');
-    setChosenDay(day || null);
-    setIsSmartTextOpen(true);
-  };
-
-  const handleOpenReceiptScanner = (day?: string) => {
-    setChosenDay(day || null);
-    setIsReceiptScannerOpen(true);
-  };
-
-  const handleSignOut = async () => {
-    await signOut(auth);
-  };
-
-  // Auth loading state
-  if (isAuthLoading) {
-    return (
-      <div className="min-h-screen bg-slate-900 flex flex-col items-center justify-center space-y-3 text-white font-sans">
-        <Loader2 className="w-8 h-8 animate-spin text-emerald-500" />
-        <p className="text-xs text-slate-400">Memeriksa autentikasi Firebase...</p>
-      </div>
-    );
+  if (session.isAuthLoading) {
+    return <LoadingScreen message="Memeriksa autentikasi Firebase..." />;
   }
 
-  // If not logged in, render the secure Login View
+  const { currentUser } = session;
   if (!currentUser) {
     return <LoginView onLoginSuccess={() => {}} />;
   }
 
-  // Signed in, but the shared ledger cannot be opened yet
   if (
-    ledgerError ||
+    session.ledgerError ||
     ledger?.status === 'waiting_for_owner' ||
     ledger?.status === 'rules_not_updated'
   ) {
     return (
-      <div className="min-h-screen bg-slate-900 flex flex-col items-center justify-center gap-4 p-6 text-center text-white font-sans">
-        <p className="max-w-sm text-sm text-slate-200">
-          {ledgerError
+      <LedgerBlockedScreen
+        onSignOut={session.signOut}
+        message={
+          session.ledgerError
             ? 'Buku kas gagal dibuka. Periksa koneksi lalu muat ulang halaman.'
             : ledger?.status === 'waiting_for_owner'
               ? 'Buku kas bersama belum siap. Minta Andi membuka Fina sekali, lalu muat ulang halaman ini.'
-              : 'Akses belum aktif karena rules Firestore belum diperbarui. Minta Andi menerapkannya.'}
-        </p>
-        <button
-          type="button"
-          onClick={handleSignOut}
-          className="px-4 py-2 text-xs font-semibold rounded-xl bg-white text-slate-900"
-        >
-          Keluar
-        </button>
-      </div>
+              : 'Akses belum aktif karena rules Firestore belum diperbarui. Minta Andi menerapkannya.'
+        }
+      />
     );
   }
 
-  // Never show zero balances or empty forms while the real data is still loading
-  if (
-    !ledgerId ||
-    (!hasDataError && (!isTransactionsLoaded || !isBudgetLoaded || categoryStatus === 'loading'))
-  ) {
-    return (
-      <div className="min-h-screen bg-slate-900 flex flex-col items-center justify-center space-y-3 text-white font-sans">
-        <Loader2 className="w-8 h-8 animate-spin text-emerald-500" />
-        <p className="text-xs text-slate-400">Memuat data keuangan...</p>
-      </div>
-    );
+  // Never show zero balances or empty forms while the real data is still loading.
+  if (!ledgerId || (!session.hasDataError && !session.isDataLoaded)) {
+    return <LoadingScreen message="Memuat data keuangan..." />;
   }
+
+  const colorOf = (category: string) => categoryColor(categoryConfig, category);
+  const inMonth = (month: string) => transactions.filter((tx) => tx.date.startsWith(month));
+
+  // The balance in the navbar is always the running month's.
+  const currentMonth = getLocalMonthKey();
+  const currentSummary = calculateSummary(inMonth(currentMonth), colorOf);
+  // The dashboard can look back at an earlier month.
+  const dashboardTransactions = inMonth(dashboardMonth);
+  const dashboardSummary =
+    dashboardMonth === currentMonth
+      ? currentSummary
+      : calculateSummary(dashboardTransactions, colorOf);
 
   return (
     <CategoryProvider value={categoryConfig}>
       <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col font-sans antialiased selection:bg-emerald-500 selection:text-white">
-        {/* Top Navbar */}
         <Navbar
           activeTab={activeTab}
           setActiveTab={setActiveTab}
-          onOpenSmartText={() => handleOpenSmartText('')}
-          onOpenReceiptScanner={() => handleOpenReceiptScanner()}
-          onOpenManualModal={() => handleOpenManualModal()}
-          onOpenInstallGuide={() => setIsInstallGuideOpen(true)}
-          totalBalance={summary.totalBalance}
+          onOpenSmartText={() => modals.openSmartText()}
+          onOpenReceiptScanner={() => modals.openReceiptScanner()}
+          onOpenManualModal={() => modals.openManual()}
+          onOpenInstallGuide={modals.openInstallGuide}
+          totalBalance={currentSummary.totalBalance}
           isCloudSynced={true}
           userEmail={currentUser.email || undefined}
           userName={currentUser.displayName || undefined}
           userPhoto={currentUser.photoURL || undefined}
-          onSignOut={handleSignOut}
+          onSignOut={session.signOut}
         />
 
-        {/* Main Content Viewport */}
         <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-28 lg:pb-8">
           {ledger?.status === 'ready' && !ledger.logEnabled && (
-            <div
-              role="alert"
-              className="mb-6 p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800"
-            >
+            <Banner tone="warning">
               Rules Firestore belum diperbarui. Fina tetap berjalan untuk Anda, tetapi Sari belum
               bisa masuk dan Log Aktivitas belum mencatat.
-            </div>
+            </Banner>
           )}
 
-          {hasDataError && (
-            <div
-              role="alert"
-              className="mb-6 p-4 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700"
-            >
+          {session.hasDataError && (
+            <Banner tone="error">
               Data gagal dimuat, jadi angka di layar belum tentu benar. Periksa koneksi lalu muat
               ulang halaman. Data Anda tidak terhapus.
-            </div>
+            </Banner>
           )}
 
           {activeTab === 'dashboard' && (
             <DashboardView
-              summary={summary}
+              summary={dashboardSummary}
+              month={dashboardMonth}
+              onMonthChange={setDashboardMonth}
               transactions={transactions}
               totalTransactionCount={
                 history.unloadedCount === null
                   ? undefined
                   : transactions.length + history.unloadedCount
               }
-              monthlyTransactions={monthlyTransactions}
+              monthlyTransactions={dashboardTransactions}
               budgetSettings={budgetSettings}
-              onOpenSmartText={(text) => handleOpenSmartText(text)}
-              onOpenReceiptScanner={() => handleOpenReceiptScanner()}
-              onOpenManualModal={() => handleOpenManualModal()}
-              onSelectTransactionForDetail={(tx) => setSelectedReceiptDetail(tx)}
-              onNavigateToTab={(tab) => setActiveTab(tab)}
-              onQuickTextSubmit={(text) => handleOpenSmartText(text)}
-            />
-          )}
-
-          {activeTab === 'chat' && (
-            <FinaBotView
-              userId={ledgerId}
-              budgetSettings={budgetSettings}
-              transactions={transactions}
+              onOpenSmartText={(text) => modals.openSmartText(text)}
+              onOpenReceiptScanner={() => modals.openReceiptScanner()}
+              onSelectTransactionForDetail={modals.openReceiptDetail}
+              onNavigateToTab={setActiveTab}
               history={history}
-            />
-          )}
-
-          {activeTab === 'audit' && (
-            <AuditView
-              userId={ledgerId}
-              summary={summary}
-              budgetSettings={budgetSettings}
-              transactions={monthlyTransactions}
-              onNavigateToTab={(tab) => setActiveTab(tab)}
             />
           )}
 
           {activeTab === 'transactions' && (
             <TransactionsView
               transactions={transactions}
-              onOpenManualModal={handleOpenManualModal}
-              onOpenSmartText={(day) => handleOpenSmartText('', day)}
-              onOpenReceiptScanner={(day) => handleOpenReceiptScanner(day)}
-              onSelectTransactionForDetail={(tx) => setSelectedReceiptDetail(tx)}
-              onDeleteTransaction={handleDeleteTransaction}
-              onCopyTransaction={handleCopyTransaction}
-              onResetData={handleResetData}
-              onExportCsv={handleExportCsv}
+              onOpenManualModal={modals.openManual}
+              onOpenSmartText={(day) => modals.openSmartText('', day)}
+              onOpenReceiptScanner={(day) => modals.openReceiptScanner(day)}
+              onSelectTransactionForDetail={modals.openReceiptDetail}
+              onDeleteTransaction={actions.remove}
+              onCopyTransaction={modals.openCopy}
+              onResetData={actions.removeAll}
+              onExportCsv={actions.exportCsv}
               history={history}
               ledgerId={ledgerId}
             />
           )}
 
-          {activeTab === 'budget' && (
-            <div className="space-y-6">
-              <BudgetSettingsView
-                settings={budgetSettings}
-                onSave={async (newSettings) => {
-                  await confirmWrite(() =>
-                    saveBudgetToFirestore(ledgerId, newSettings, budgetSettings)
-                  );
-                }}
-              />
-              <CategorySettingsPanel
+          <Suspense fallback={<TabFallback />}>
+            {activeTab === 'chat' && (
+              <FinaBotView
                 userId={ledgerId}
-                canEdit={categoryStatus === 'ready'}
-                onDataChanged={history.refresh}
+                budgetSettings={budgetSettings}
+                transactions={transactions}
+                history={history}
               />
-              <BackupPanel userId={ledgerId} onDataChanged={history.refresh} />
-            </div>
-          )}
+            )}
+
+            {activeTab === 'audit' && (
+              <AuditView
+                userId={ledgerId}
+                budgetSettings={budgetSettings}
+                transactions={transactions}
+                onNavigateToTab={setActiveTab}
+              />
+            )}
+
+            {activeTab === 'budget' && (
+              <div className="space-y-6">
+                <BudgetSettingsView
+                  settings={budgetSettings}
+                  onSave={async (newSettings) => {
+                    await confirmWrite(() =>
+                      saveBudgetToFirestore(ledgerId, newSettings, budgetSettings)
+                    );
+                  }}
+                />
+                <CategorySettingsPanel
+                  userId={ledgerId}
+                  canEdit={session.categoryStatus === 'ready'}
+                  onDataChanged={history.refresh}
+                />
+                <BackupPanel userId={ledgerId} onDataChanged={history.refresh} />
+              </div>
+            )}
+          </Suspense>
         </main>
 
-        {/* Modals. The forms suggest merchants from earlier transactions. */}
-        <TransactionHistoryProvider value={transactions}>
-          <SmartTextModal
-            isOpen={isSmartTextOpen}
-            onClose={() => {
-              setIsSmartTextOpen(false);
-              setSmartTextInitial('');
-              setChosenDay(null);
-            }}
-            onSave={handleSaveTransaction}
-            initialText={smartTextInitial}
-            defaultDate={chosenDay}
-          />
-
-          <ReceiptScannerModal
-            isOpen={isReceiptScannerOpen}
-            onClose={() => {
-              setIsReceiptScannerOpen(false);
-              setChosenDay(null);
-            }}
-            onSave={handleSaveTransaction}
-            defaultDate={chosenDay}
-          />
-
-          <ManualTransactionModal
-            isOpen={isManualModalOpen}
-            onClose={() => {
-              setIsManualModalOpen(false);
-              setEditingTransaction(null);
-              setManualPreset(null);
-              setCopySource(null);
-            }}
-            onSave={handleSaveTransaction}
-            initialTransaction={editingTransaction}
-            preset={manualPreset}
-            copyFrom={copySource}
-          />
-        </TransactionHistoryProvider>
-
-        <ReceiptDetailModal
-          userId={ledgerId}
-          transaction={selectedReceiptDetail}
-          onClose={() => setSelectedReceiptDetail(null)}
+        <EntryModals
+          modals={modals}
+          ledgerId={ledgerId}
+          transactions={transactions}
+          onSave={actions.save}
         />
 
-        <InstallGuideModal
-          isOpen={isInstallGuideOpen}
-          onClose={() => setIsInstallGuideOpen(false)}
-        />
-
-        {/* Quiet Footer */}
-        <footer className="border-t border-slate-200 bg-white py-6 mt-12 mb-20 lg:mb-0 text-xs text-slate-500">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <span className="font-semibold text-slate-800">FINA</span>
-              <span>·</span>
-              <span>WPU FinAgent (Sandhika Galih)</span>
-            </div>
-            <div className="flex items-center gap-4 text-slate-400">
-              <span>Powered by Google Gemini & Firebase Firestore</span>
-              <span>·</span>
-              <span>Tersinkronisasi per akun Google</span>
-            </div>
-          </div>
-        </footer>
+        <AppFooter />
       </div>
     </CategoryProvider>
   );

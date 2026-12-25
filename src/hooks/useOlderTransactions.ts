@@ -67,6 +67,14 @@ export function useOlderTransactions(userId: string | null, windowStart: string)
     [load, loadedFrom]
   );
   const loadAll = useCallback(() => load(ALL_HISTORY), [load]);
+  /** Reads back to the given month start, unless that much is already loaded. */
+  const loadSince = useCallback(
+    async (from: string) => {
+      if (loadedFrom === ALL_HISTORY || loadedFrom <= from) return;
+      await load(from);
+    },
+    [load, loadedFrom]
+  );
 
   /** Re-reads what is already shown, after a change the live listener cannot see. */
   const refresh = useCallback(async () => {
@@ -88,6 +96,7 @@ export function useOlderTransactions(userId: string | null, windowStart: string)
     error,
     loadPrevious,
     loadAll,
+    loadSince,
     refresh,
   };
 }

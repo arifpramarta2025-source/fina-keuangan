@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { X, Sparkles, Loader2, ArrowRight, CheckCircle2, Mic, Square } from 'lucide-react';
-import { Transaction, BudgetClassification } from '../types';
+import { Transaction } from '../types';
 import { getLocalDateString } from '../utils/constants';
+import { toAmount, toClassification, toPaymentMethod } from '../utils/transactionInput';
 import { findDateInText, normalizeDate } from '../utils/dates';
 import { formatDayTitle } from '../utils/dateGroups';
 import { normalizeSpokenNumbers } from '../utils/spokenNumbers';
@@ -12,6 +13,7 @@ import { useModalKeys } from '../hooks/useModalKeys';
 import { normalizeSelection, toAiCategoryLists } from '../utils/categories';
 import { parseTransactionLocally } from '../utils/nlpParser';
 import { postAi } from '../services/api';
+import { errorMessage } from '../utils/errors';
 
 interface SmartTextModalProps {
   isOpen: boolean;
@@ -21,6 +23,9 @@ interface SmartTextModalProps {
   /** Set when started from a day's page: used unless the sentence names its own date. */
   defaultDate?: string | null;
 }
+
+// A little longer than the server allows its two models together, so an AI answer is never cut off.
+const PARSE_WAIT_MS = 14_000;
 
 const SAMPLE_PROMPTS = [
   'Beli es kopi kenangan mantan 28rb pake qris',
@@ -47,6 +52,8 @@ export const SmartTextModal: React.FC<SmartTextModalProps> = ({
   const [isSaving, setIsSaving] = useState(false);
   const [draft, setDraft] = useState<TransactionFieldValues | null>(null);
   const [dateHint, setDateHint] = useState<string | null>(null);
+  // Who filled the draft: the AI, or the plain local parser when the AI could not answer.
+  const [parsedBy, setParsedBy] = useState<'ai' | 'local'>('ai');
   useModalKeys(isOpen, {
     onClose,
     // With a result on screen Enter saves it; before that it reads the text.
@@ -84,7 +91,7 @@ export const SmartTextModal: React.FC<SmartTextModalProps> = ({
     try {
       // Long enough for Gemini to answer. The local parser takes over if it does not.
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 10_000);
+      const timeoutId = setTimeout(() => controller.abort(), PARSE_WAIT_MS);
 
       const res = await postAi(
         '/api/ai/parse-text',
@@ -104,23 +111,26 @@ export const SmartTextModal: React.FC<SmartTextModalProps> = ({
       }
 
       const d = json.data;
+      setParsedBy(json.source === 'local' ? 'local' : 'ai');
       const transactionType = d.type === 'income' ? 'income' : 'expense';
       setDraft({
         type: transactionType,
-        amount: Number(d.amount) || 0,
+        amount: toAmount(d.amount),
         ...normalizeSelection(categories, transactionType, d.category, d.subCategory),
         merchant: d.merchant || 'Transaksi AI',
         date: resolveDate(d.date),
-        paymentMethod: d.paymentMethod || 'QRIS / E-Wallet',
+        paymentMethod: toPaymentMethod(d.paymentMethod),
         notes: d.notes || text,
-        budgetClassification:
-          (d.budgetClassification as BudgetClassification) ||
-          (d.type === 'income' ? 'savings' : 'needs'),
+        budgetClassification: toClassification(
+          d.budgetClassification,
+          d.type === 'income' ? 'savings' : 'needs'
+        ),
       });
-    } catch (err: any) {
+    } catch (err) {
       console.warn('Network or API issue, using client-side smart parser:', err);
       // Seamlessly fall back to client-side smart parser
       const localParsed = parseTransactionLocally(text, today);
+      setParsedBy('local');
       setDraft({
         ...localParsed,
         date: resolveDate(localParsed.date),
@@ -154,9 +164,10 @@ export const SmartTextModal: React.FC<SmartTextModalProps> = ({
     speech.startListening();
   };
 
+  const { cancelListening } = speech;
   useEffect(() => {
-    if (!isOpen) speech.cancelListening();
-  }, [isOpen, speech.cancelListening]);
+    if (!isOpen) cancelListening();
+  }, [isOpen, cancelListening]);
 
   useEffect(() => {
     if (isOpen) {
@@ -174,6 +185,9 @@ export const SmartTextModal: React.FC<SmartTextModalProps> = ({
       setError(null);
       setInputText('');
     }
+    // Runs when the pop up opens or closes. handleParse is new on every render, so listing it
+    // would send the same sentence to the AI again and again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, initialText]);
 
   const handleConfirmSave = async () => {
@@ -187,9 +201,9 @@ export const SmartTextModal: React.FC<SmartTextModalProps> = ({
       setDraft(null);
       setInputText('');
       onClose();
-    } catch (saveError: any) {
+    } catch (saveError) {
       console.error('Failed saving transaction:', saveError);
-      setError(saveError?.message || 'Transaksi gagal disimpan. Silakan coba lagi.');
+      setError(errorMessage(saveError) || 'Transaksi gagal disimpan. Silakan coba lagi.');
     } finally {
       setIsSaving(false);
     }
@@ -286,7 +300,7 @@ export const SmartTextModal: React.FC<SmartTextModalProps> = ({
 
           {/* Quick Examples */}
           <div>
-            <p className="text-[11px] font-medium text-slate-500 mb-2">
+            <p className="text-xs font-medium text-slate-500 mb-2">
               Contoh Cepat (Klik untuk coba):
             </p>
             <div className="flex flex-wrap gap-1.5">
@@ -338,7 +352,7 @@ export const SmartTextModal: React.FC<SmartTextModalProps> = ({
               <div className="flex items-center justify-between pb-2 border-b border-slate-200">
                 <span className="text-xs font-semibold text-slate-900 flex items-center gap-1.5">
                   <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                  Hasil Ekstraksi AI
+                  {parsedBy === 'ai' ? 'Hasil Ekstraksi AI' : 'Hasil Parser Sederhana'}
                 </span>
                 <span
                   className={`text-xs px-2 py-0.5 rounded font-medium ${
@@ -350,6 +364,13 @@ export const SmartTextModal: React.FC<SmartTextModalProps> = ({
                   {draft.type === 'income' ? 'Pemasukan' : 'Pengeluaran'}
                 </span>
               </div>
+
+              {parsedBy === 'local' && (
+                <p role="status" className="text-xs text-amber-700">
+                  AI sedang tidak menjawab, jadi kalimat ini dibaca parser sederhana di aplikasi.
+                  Periksa kategori, merchant, dan alokasinya sebelum menyimpan.
+                </p>
+              )}
 
               <TransactionFields
                 value={draft}

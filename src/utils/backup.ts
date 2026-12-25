@@ -2,6 +2,7 @@
  * Backup file format and restore planning. Nothing here touches Firestore, so the rules that
  * protect existing data can be tested on their own.
  */
+import { withValidSetting } from './settingRules';
 
 export const BACKUP_FORMAT = 'fina-backup';
 export const BACKUP_VERSION = 1;
@@ -9,6 +10,7 @@ export const BACKUP_VERSION = 1;
 const VALID_ID = /^[a-zA-Z0-9_-]{1,128}$/;
 const VALID_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const RECEIPT_PREFIX = 'receipt_';
+const VALID_CLASSIFICATIONS = ['needs', 'wants', 'savings'];
 
 /** Fields Firestore writes on every save. A different value here is not a different record. */
 const VOLATILE_FIELDS = new Set(['updatedAt', 'userId']);
@@ -89,11 +91,34 @@ function readDocs(value: unknown, label: string): BackupDoc[] {
   });
 }
 
+/**
+ * An allocation the rules would refuse is repaired the way the app saves a missing one, as
+ * "needs". Refusing the file instead would make an otherwise good backup useless.
+ */
+function withValidClassification(item: BackupDoc): BackupDoc {
+  const value = item.data.budgetClassification;
+  if (value === undefined) return item;
+  const text = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  const repaired = VALID_CLASSIFICATIONS.includes(text) ? text : 'needs';
+  return repaired === value
+    ? item
+    : { ...item, data: { ...item.data, budgetClassification: repaired } };
+}
+
+/** Mirrors isValidTransaction in firestore.rules, so a restore never stops halfway on a refusal. */
 function assertValidTransaction({ id, data }: BackupDoc): void {
   const validType = data.type === 'income' || data.type === 'expense';
-  const validAmount = typeof data.amount === 'number' && Number.isFinite(data.amount);
+  const validAmount =
+    typeof data.amount === 'number' && Number.isFinite(data.amount) && data.amount >= 0;
   const validDate = typeof data.date === 'string' && VALID_DATE.test(data.date);
-  if (!validType || !validAmount || !validDate) {
+  const validText = (value: unknown) => value === undefined || typeof value === 'string';
+  if (
+    !validType ||
+    !validAmount ||
+    !validDate ||
+    !validText(data.merchant) ||
+    !validText(data.category)
+  ) {
     throw new Error(`File cadangan rusak: transaksi ${id} tidak valid.`);
   }
 }
@@ -114,8 +139,8 @@ export function parseBackup(text: string): FinaBackup {
     throw new Error('Versi cadangan lebih baru dari aplikasi ini. Perbarui Fina lalu coba lagi.');
   }
 
-  const transactions = readDocs(parsed.transactions, 'transaksi');
-  const settings = readDocs(parsed.settings, 'pengaturan');
+  const transactions = readDocs(parsed.transactions, 'transaksi').map(withValidClassification);
+  const settings = readDocs(parsed.settings, 'pengaturan').map(withValidSetting);
   transactions.forEach(assertValidTransaction);
 
   return {

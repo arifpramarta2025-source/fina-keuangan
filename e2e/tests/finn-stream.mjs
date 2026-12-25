@@ -1,105 +1,114 @@
 // Finn replies arriving in pieces, the fallback route, quota errors and a dropped stream.
-import { chromium, get, wipe, OUT } from '../helpers.mjs';
+// The fake AI in e2e/fakeAi.mjs picks its behaviour from a keyword in the question.
+import { chromium, openPage, get, wipe, step, finish, OUT, PHONE } from '../helpers.mjs';
 import assert from 'assert';
-const S = OUT;
-const b = await chromium.launch();
-const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
-await ctx.addInitScript(
-  `(()=>{class R{start(){window.__r=this}stop(){}abort(){}};window.SpeechRecognition=R;window.webkitSpeechRecognition=R})()`
-);
-const p = await ctx.newPage();
-const errs = [];
-p.on('pageerror', (e) => errs.push(e.message));
-const calls = [];
-p.on('request', (r) => {
-  if (r.url().includes('/api/ai/chat'))
-    calls.push(r.url().endsWith('/stream') ? 'stream' : 'whole');
+
+const FULL_REPLY = 'Bulan ini pengeluaran Anda aman dan terkendali.';
+
+/** Just enough speech recognition for the microphone button to appear. */
+const FAKE_SPEECH = `(() => {
+  class FakeRecognition {
+    start() {}
+    stop() {}
+    abort() {}
+  }
+  window.SpeechRecognition = FakeRecognition;
+  window.webkitSpeechRecognition = FakeRecognition;
+})()`;
+
+const browser = await chromium.launch();
+const { page, errors } = await openPage(browser, { viewport: PHONE, initScript: FAKE_SPEECH });
+
+// Which chat route each question went to: the streamed one, or the one that answers whole.
+const routesCalled = [];
+page.on('request', (request) => {
+  if (request.url().includes('/api/ai/chat')) {
+    routesCalled.push(request.url().endsWith('/stream') ? 'stream' : 'whole');
+  }
 });
-await p.goto('http://localhost:5199/');
-await p.waitForFunction(() => window.__auth?.currentUser, null, { timeout: 60000 });
-await p.locator('nav button:visible', { hasText: 'Dashboard' }).first().waitFor();
-await wipe(p);
-// mic colour
-await p.locator('div.fixed.bottom-20 button:visible').last().click();
-await p.waitForTimeout(250);
-await p
+/** Checks the routes used since the last check, then starts counting afresh. */
+const assertRoutes = (expected, message) => {
+  assert.deepEqual(routesCalled, expected, message);
+  routesCalled.length = 0;
+};
+
+await page.locator('nav button:visible', { hasText: 'Dashboard' }).first().waitFor();
+await wipe(page);
+
+step('The microphone in Catat AI turns into a stop button while listening');
+await page.locator('div.fixed.bottom-20 button:visible').last().click();
+await page.waitForTimeout(250);
+await page
   .locator('div.fixed.bottom-20 button:visible', { hasText: /Catat AI/ })
   .first()
   .click();
-await p.getByLabel('Catat dengan suara').click();
-await p.waitForTimeout(500);
-console.log(
-  'mic bg',
-  await p.getByLabel('Berhenti mendengarkan').evaluate((e) => getComputedStyle(e).backgroundColor)
-);
-await p.reload();
-await p.locator('nav button:visible', { hasText: 'Finn AI' }).first().click();
-await p.getByPlaceholder(/Tanyakan soal keuangan/).waitFor();
-const hit = await p.evaluate(() => {
-  const b = document.querySelector('button[title="Kirim pesan"]');
-  const r = b.getBoundingClientRect();
-  const e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
-  return {
-    inside: b.contains(e),
-    bottom: r.bottom,
-    nav: document.querySelector('nav.fixed, div.fixed.bottom-0, nav')?.getBoundingClientRect().top,
-    h: innerHeight,
-  };
+await page.getByLabel('Catat dengan suara').click();
+await page.getByLabel('Berhenti mendengarkan').waitFor();
+
+step('On a phone the send button is not covered by the bottom bar');
+await page.reload();
+await page.locator('nav button:visible', { hasText: 'Finn AI' }).first().click();
+const questionBox = page.getByPlaceholder(/Tanyakan soal keuangan/);
+await questionBox.waitFor();
+const isSendButtonOnTop = await page.evaluate(() => {
+  const button = document.querySelector('button[title="Kirim pesan"]');
+  const box = button.getBoundingClientRect();
+  const topElement = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+  return button.contains(topElement);
 });
-console.log('send', hit);
-assert.ok(hit.inside, 'tombol kirim tertutup');
-const box = p.getByPlaceholder(/Tanyakan soal keuangan/);
-const ask = async (t) => {
-  await box.fill(t);
-  await box.press('Enter');
+assert.ok(isSendButtonOnTop, 'tombol kirim tertutup');
+
+const ask = async (question) => {
+  await questionBox.fill(question);
+  await questionBox.press('Enter');
 };
-// streaming visible partial
+const savedMessages = async () => (await get(page, 'settings', 'chat')).messages;
+
+step('A streamed reply shows while it arrives and is saved once');
 await ask('apa kabar keuangan');
-const live = p.locator('[aria-live=polite]');
-await live.waitFor({ timeout: 4000 });
-await p.getByText('Bulan ini pengeluaran').waitFor();
-const partial = await live.innerText();
+const liveReply = page.locator('[aria-live=polite]');
+await liveReply.waitFor({ timeout: 4000 });
+await page.getByText('Bulan ini pengeluaran').waitFor();
+const partial = await liveReply.innerText();
 assert.ok(!partial.includes('terkendali.'), 'harus masih sebagian: ' + partial);
-await p.screenshot({ path: S + '/stream-partial.png' });
-assert.equal(await box.isDisabled(), true);
-await p.getByText('Bulan ini pengeluaran Anda aman dan terkendali.').first().waitFor();
-await live.waitFor({ state: 'detached' });
-await p.waitForTimeout(500);
-let m = (await get(p, 'settings', 'chat')).messages;
-assert.equal(m.length, 2);
-assert.equal(m[1].content, 'Bulan ini pengeluaran Anda aman dan terkendali.');
-assert.deepEqual(calls, ['stream']);
-calls.length = 0;
-console.log('streaming ok, saved once');
-// sources
+await page.screenshot({ path: `${OUT}/stream-partial.png` });
+assert.equal(await questionBox.isDisabled(), true);
+await page.getByText(FULL_REPLY).first().waitFor();
+await liveReply.waitFor({ state: 'detached' });
+await page.waitForTimeout(500);
+let messages = await savedMessages();
+assert.equal(messages.length, 2);
+assert.equal(messages[1].content, FULL_REPLY);
+assertRoutes(['stream']);
+
+step('Search sources are listed under the reply');
 await ask('cek sumber');
-await p.getByText('Rujukan Google Search').waitFor({ timeout: 6000 });
-await p.waitForTimeout(300);
-calls.length = 0;
-// fallback html
+await page.getByText('Rujukan Google Search').waitFor({ timeout: 6000 });
+await page.waitForTimeout(300);
+routesCalled.length = 0;
+
+step('When streaming does not start, the ordinary route answers instead');
 await ask('html');
-await p.getByText('Jawaban utuh dari rute biasa').waitFor();
-assert.deepEqual(calls, ['stream', 'whole']);
-calls.length = 0;
-console.log('fallback ok');
-// quota no fallback
+await page.getByText('Jawaban utuh dari rute biasa').waitFor();
+assertRoutes(['stream', 'whole']);
+
+step('A quota error is shown and not retried');
 await ask('kuota');
-await p.getByText(/Kuota AI harian habis/).waitFor();
-assert.deepEqual(calls, ['stream']);
-calls.length = 0;
-console.log('quota shown, no retry');
-// server stream error before text
+await page.getByText(/Kuota AI harian habis/).waitFor();
+assertRoutes(['stream']);
+
+step('A stream that fails before any text shows an error, without a second attempt');
 await ask('gagalawal');
-await p.getByText('Koneksi ke Finn terputus').waitFor();
-assert.deepEqual(calls, ['stream']);
-calls.length = 0;
-// dropped midway
+await page.getByText('Koneksi ke Finn terputus').waitFor();
+assertRoutes(['stream']);
+
+step('A stream dropped midway keeps the text received and says it was cut');
 await ask('putus');
-await p.getByText('Jawaban terputus').waitFor({ timeout: 8000 });
-assert.deepEqual(calls, ['stream'], 'tidak boleh dobel');
-await p.waitForTimeout(400);
-m = (await get(p, 'settings', 'chat')).messages;
-assert.match(m.at(-1).content, /^Bulan ini pengeluaran Anda [\s\S]*terputus/);
-console.log('dropped midway keeps text ok', errs);
-await wipe(p);
-await b.close();
+await page.getByText('Jawaban terputus').waitFor({ timeout: 8000 });
+assertRoutes(['stream'], 'tidak boleh dobel');
+await page.waitForTimeout(400);
+messages = await savedMessages();
+assert.match(messages.at(-1).content, /^Bulan ini pengeluaran Anda [\s\S]*terputus/);
+
+await wipe(page);
+await finish(browser, errors);

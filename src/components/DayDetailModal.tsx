@@ -76,15 +76,15 @@ export const DayDetailModal: React.FC<DayDetailModalProps> = ({
 
         <dl className="grid grid-cols-3 gap-2 px-4 py-3 border-b border-slate-100 text-center">
           <div>
-            <dt className="text-[11px] text-slate-500">Pemasukan</dt>
+            <dt className="text-xs text-slate-500">Pemasukan</dt>
             <dd className="text-sm font-bold text-teal-600 break-words">{formatIDR(income)}</dd>
           </div>
           <div>
-            <dt className="text-[11px] text-slate-500">Pengeluaran</dt>
+            <dt className="text-xs text-slate-500">Pengeluaran</dt>
             <dd className="text-sm font-bold text-rose-700 break-words">{formatIDR(expense)}</dd>
           </div>
           <div>
-            <dt className="text-[11px] text-slate-500">Saldo</dt>
+            <dt className="text-xs text-slate-500">Saldo</dt>
             <dd
               className={`text-sm font-bold break-words ${balance < 0 ? 'text-rose-700' : 'text-slate-900'}`}
             >
@@ -117,7 +117,7 @@ export const DayDetailModal: React.FC<DayDetailModalProps> = ({
         </div>
 
         <div className="px-4 py-3 border-t border-slate-100 space-y-2">
-          <p className="text-[11px] text-slate-500">Catat transaksi di tanggal ini</p>
+          <p className="text-xs text-slate-500">Catat transaksi di tanggal ini</p>
           <div className="grid grid-cols-3 gap-2">
             <button
               type="button"

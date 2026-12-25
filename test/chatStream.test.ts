@@ -25,14 +25,21 @@ async function serve(open: Open, idleMs = 200): Promise<string> {
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}/stream`;
 }
 
+/** What the route writes to the stream, one object per event. */
+interface StreamEvent {
+  text?: string;
+  done?: boolean;
+  error?: string;
+}
+
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function readEvents(url: string) {
   const response = await fetch(url, { method: 'POST' });
-  const events: any[] = [];
+  const events: StreamEvent[] = [];
   const arrivals: number[] = [];
   const parser = createSseParser((event) => {
-    events.push(event);
+    events.push(event as StreamEvent);
     arrivals.push(Date.now());
   });
   const decoder = new TextDecoder();
@@ -100,7 +107,7 @@ test('an empty answer still gives the owner a message', async () => {
 
   const { events } = await readEvents(url);
 
-  assert.match(events[0].text, /Maaf/);
+  assert.match(events[0].text ?? '', /Maaf/);
   assert.equal(events[1].done, true);
 });
 
@@ -123,7 +130,7 @@ test('a silent Gemini stream is aborted', async () => {
   const { events } = await readEvents(url);
 
   assert.equal(aborted, true);
-  assert.ok(events.at(-1).error);
+  assert.ok(events.at(-1)?.error);
 });
 
 test('leaving the page stops the Gemini request', async () => {

@@ -15,6 +15,7 @@ import {
 } from '../utils/backup';
 import { getLocalDateString } from '../utils/constants';
 import { LegacyImportPanel } from './LegacyImportPanel';
+import { errorMessage } from '../utils/errors';
 
 const LAST_BACKUP_KEY = 'fina_last_backup_at';
 
@@ -91,7 +92,7 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({ userId, onDataChanged 
       setBackupNote(
         `Tersimpan: ${backup.transactions.length} transaksi dan ${countReceipts(backup.settings)} foto struk.`
       );
-    } catch (err: any) {
+    } catch (err) {
       console.error('Failed creating backup:', err);
       setError(
         'Cadangan gagal dibuat, tidak ada file yang diunduh. Periksa koneksi lalu coba lagi.'
@@ -125,9 +126,9 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({ userId, onDataChanged 
       );
       const plan = planRestore(backup, stored);
       setPending({ backup, plan });
-    } catch (err: any) {
+    } catch (err) {
       console.error('Failed reading backup:', err);
-      setError(err?.message || 'File cadangan gagal dibaca.');
+      setError(errorMessage(err) || 'File cadangan gagal dibaca.');
     } finally {
       setBusy(null);
     }
@@ -149,10 +150,10 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({ userId, onDataChanged 
       setRestoreDone(`${writes.length} data berhasil dipulihkan.`);
       setPending(null);
       await onDataChanged();
-    } catch (err: any) {
+    } catch (err) {
       console.error('Failed restoring backup:', err);
       setError(
-        `${err?.message || 'Pemulihan terhenti.'} Data yang sudah masuk tetap aman. Pilih file yang sama lagi untuk melanjutkan.`
+        `${errorMessage(err) || 'Pemulihan terhenti.'} Data yang sudah masuk tetap aman. Pilih file yang sama lagi untuk melanjutkan.`
       );
       setPending(null);
     } finally {
@@ -219,7 +220,7 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({ userId, onDataChanged 
           aria-label="Pilih file cadangan"
         />
 
-        <span className="text-[11px] text-slate-500">
+        <span className="text-xs text-slate-500">
           {lastBackup
             ? `Cadangan terakhir di perangkat ini: ${formatBackupDate(lastBackup)}`
             : 'Belum ada cadangan dari perangkat ini'}

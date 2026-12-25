@@ -1,71 +1,81 @@
-/** POST /api/ai/audit: a financial health review of the current month. */
+/** POST /api/ai/audit: explains a financial health review whose figures the app has computed. */
 import { Router, type Request, type Response } from 'express';
 import { Type } from '@google/genai';
 import { callGemini, respondIfQuotaExhausted } from '../gemini.ts';
+import { describeGeminiFailure } from '../geminiFailure.ts';
+import type { AuditFacts } from '../../src/utils/auditMetrics.ts';
 
 export const auditRouter = Router();
 const router = auditRouter;
 
-/**
- * 3. Generative AI Financial Health Audit
- * Evaluates user's financial health, 50/30/20 ratio compliance,
- * emergency fund readiness, spending leaks, and gives proactive suggestions.
- */
+const MAX_FACTS_CHARS = 30_000;
+
+/** The facts come from the browser, so only their outline is checked before they reach a prompt. */
+export function readAuditFacts(value: unknown): AuditFacts | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const facts = value as Partial<AuditFacts>;
+  const isComplete =
+    typeof facts.period?.month === 'string' &&
+    typeof facts.totals?.income === 'number' &&
+    typeof facts.score?.value === 'number' &&
+    typeof facts.allocation === 'object' &&
+    typeof facts.emergencyFund === 'object';
+  if (!isComplete || JSON.stringify(facts).length > MAX_FACTS_CHARS) return null;
+  return facts as AuditFacts;
+}
+
+export function buildAuditPrompt(facts: AuditFacts): string {
+  const partialMonth = facts.period.isRunningMonth
+    ? `Periode ini masih berjalan (hari ke-${facts.period.dayOfMonth} dari ${facts.period.daysInMonth}), jadi totalnya belum final. Jangan menyimpulkan pengeluaran turun hanya karena bulan belum selesai, dan sebutkan bahwa angkanya sementara.`
+    : 'Periode ini adalah bulan penuh yang sudah selesai.';
+
+  return `Anda adalah analis keuangan pribadi untuk aplikasi FINA. Tulis penjelasan audit kesehatan keuangan untuk periode ${facts.period.label} dalam Bahasa Indonesia yang lugas.
+
+ATURAN ANGKA (wajib):
+- Semua angka, persentase, dan skor di bawah sudah dihitung aplikasi dari transaksi yang tercatat. Jangan menghitung ulang, membulatkan ulang, atau mengubahnya.
+- Setiap angka yang Anda tulis harus dikutip dari data ini. Jangan membuat angka, estimasi, atau proyeksi baru.
+- Skor kesehatan dan statusnya sudah final; tugas Anda menjelaskan penyebabnya dengan merujuk score.breakdown, bukan menilainya ulang.
+- ${partialMonth}
+
+Cara membaca data:
+- totals: pemasukan, pengeluaran, arus kas bersih, dan tingkat tabungan periode ini. Tingkat tabungan = (setoran tabungan + sisa kas) dibagi pemasukan.
+- allocation: porsi needs, wants, dan savings terhadap pemasukan, beserta target milik pengguna (target, dalam persen).
+- emergencyFund: saldo dana darurat, biaya hidup bulanan rata-rata, dan berapa bulan yang tertutup. monthsCovered null berarti belum ada bulan penuh untuk mengukurnya.
+- score.breakdown: poin tiap komponen skor dan alasannya.
+- categories: pengeluaran per kategori. previousMonthlyAverage dan changePercent membandingkan dengan rata-rata bulan di comparisonMonths; null berarti tidak ada pembanding.
+- frequentMerchants: tempat yang dibayar berulang kali dalam periode ini, dengan jumlah transaksi dan totalnya.
+- largestExpenses: transaksi pengeluaran terbesar.
+
+Yang harus ditulis:
+1. headline: satu kalimat tajam tentang kondisi keuangan periode ini.
+2. analysis: 2-3 kalimat tentang porsi needs, wants, dan savings dibandingkan target pengguna.
+3. spendingLeaks: paling banyak 3 pos yang layak diwaspadai, dipilih dari categories yang naik dibanding rata-rata sebelumnya, frequentMerchants, atau largestExpenses yang tergolong wants. estimatedMonthlyImpact harus berupa nominal yang ada di data. Jika tidak ada yang menonjol, kembalikan daftar kosong, jangan mengada-ada.
+4. emergencyStatusMessage: 1-2 kalimat tentang kesiapan dana darurat.
+5. actionRecommendations: 3-4 langkah konkret yang merujuk pos dan nominal di data, diurutkan dari yang paling berdampak.
+6. inspirationalQuote: satu kalimat penutup yang sopan dan tidak berlebihan.
+
+Data:
+${JSON.stringify(facts)}`;
+}
+
 router.post('/audit', async (req: Request, res: Response) => {
+  const facts = readAuditFacts(req.body?.facts);
+  if (!facts) {
+    return res
+      .status(400)
+      .json({ error: 'Data audit tidak lengkap. Muat ulang halaman lalu coba lagi.' });
+  }
+
   try {
-    const { summary, transactions, budgetSettings } = req.body;
-
-    const prompt = `Anda adalah FinAudit Engine untuk FINA (WPU FinAgent), asisten keuangan cerdas yang dibuat terinspirasi oleh WPU (Web Programming Unpas).
-Lakukan evaluasi menyeluruh terhadap keuangan pribadi pengguna berdasarkan data berikut:
-
-Ringkasan Keuangan:
-- Total Pemasukan Bulan Ini: Rp ${summary?.totalIncome?.toLocaleString('id-ID') || '0'}
-- Total Pengeluaran Bulan Ini: Rp ${summary?.totalExpense?.toLocaleString('id-ID') || '0'}
-- Sisa Saldo / Arus Kas Bersih: Rp ${(summary?.netCashflow ?? 0).toLocaleString('id-ID')}
-- Target Pemasukan Bulanan: Rp ${budgetSettings?.monthlyIncomeTarget?.toLocaleString('id-ID') || '0'}
-- Target Dana Darurat: Rp ${budgetSettings?.emergencyFundTarget?.toLocaleString('id-ID') || '0'}
-- Dana Darurat Saat Ini: Rp ${budgetSettings?.currentEmergencyFund?.toLocaleString('id-ID') || '0'}
-- Alokasi Anggaran Kebutuhan (Needs / Pokok): Rp ${summary?.needsTotal?.toLocaleString('id-ID') || '0'}
-- Alokasi Anggaran Keinginan (Wants / Gaya Hidup): Rp ${summary?.wantsTotal?.toLocaleString('id-ID') || '0'}
-- Alokasi Tabungan/Investasi (Savings): Rp ${summary?.savingsTotal?.toLocaleString('id-ID') || '0'}
-
-Kategori Pengeluaran Terbesar:
-${JSON.stringify(summary?.topCategories || [], null, 2)}
-
-10 Transaksi Terakhir:
-${JSON.stringify((transactions || []).slice(0, 10), null, 2)}
-
-Tugas Anda:
-1. Hitung Financial Health Score (skor 0 - 100) dan tentukan status ("Prima", "Sehat", "Perlu Waspada", "Kritis")
-2. Evaluasi proporsi 50/30/20 saat ini (% Needs, % Wants, % Savings dari income)
-3. Identifikasi minimal 3 potensi "Kebocoran Dana" (Spending Leaks) atau pos yang membengkak
-4. Hitung kesiapan Dana Darurat (berapa bulan pengeluaran yang tercover)
-5. Berikan 3-4 rekomendasi aksi taktis yang realistis untuk konteks masyarakat Indonesia
-6. Berikan kalimat motivasi finansial yang menginspirasi dalam bahasa santai dan profesional`;
-
     const response = await callGemini({
-      contents: prompt,
+      contents: buildAuditPrompt(facts),
       config: {
         responseMimeType: 'application/json',
         responseSchema: {
           type: Type.OBJECT,
           properties: {
-            healthScore: { type: Type.INTEGER, description: 'Skor kesehatan keuangan 0-100' },
-            healthStatus: { type: Type.STRING, description: 'Status kesehatan finansial' },
-            headline: {
-              type: Type.STRING,
-              description: 'Ringkasan 1 kalimat tajam tentang kondisi keuangan saat ini',
-            },
-            rule50_30_20: {
-              type: Type.OBJECT,
-              properties: {
-                needsPercentage: { type: Type.NUMBER },
-                wantsPercentage: { type: Type.NUMBER },
-                savingsPercentage: { type: Type.NUMBER },
-                analysis: { type: Type.STRING },
-              },
-              required: ['needsPercentage', 'wantsPercentage', 'savingsPercentage', 'analysis'],
-            },
+            headline: { type: Type.STRING },
+            analysis: { type: Type.STRING },
             spendingLeaks: {
               type: Type.ARRAY,
               items: {
@@ -74,20 +84,12 @@ Tugas Anda:
                   title: { type: Type.STRING },
                   description: { type: Type.STRING },
                   estimatedMonthlyImpact: { type: Type.STRING },
-                  severity: { type: Type.STRING, description: "'high', 'medium', 'low'" },
+                  severity: { type: Type.STRING, enum: ['high', 'medium', 'low'] },
                 },
                 required: ['title', 'description', 'severity'],
               },
             },
-            emergencyFundEvaluation: {
-              type: Type.OBJECT,
-              properties: {
-                monthsCovered: { type: Type.NUMBER },
-                targetMonths: { type: Type.NUMBER },
-                statusMessage: { type: Type.STRING },
-              },
-              required: ['monthsCovered', 'statusMessage'],
-            },
+            emergencyStatusMessage: { type: Type.STRING },
             actionRecommendations: {
               type: Type.ARRAY,
               items: {
@@ -104,26 +106,22 @@ Tugas Anda:
             inspirationalQuote: { type: Type.STRING },
           },
           required: [
-            'healthScore',
-            'healthStatus',
             'headline',
-            'rule50_30_20',
+            'analysis',
             'spendingLeaks',
-            'emergencyFundEvaluation',
+            'emergencyStatusMessage',
             'actionRecommendations',
           ],
         },
       },
     });
 
-    const parsedJson = JSON.parse(response.text || '{}');
-    return res.json({ success: true, data: parsedJson });
-  } catch (error: any) {
+    return res.json({ success: true, data: JSON.parse(response.text || '{}') });
+  } catch (error) {
     if (respondIfQuotaExhausted(error, res)) return;
     console.error('Error generating financial audit:', error);
-    return res.status(500).json({
-      error: 'Gagal melakukan audit keuangan AI',
-      details: error?.message || 'Unknown error',
-    });
+    return res
+      .status(500)
+      .json({ error: `Audit AI belum bisa dibuat. ${describeGeminiFailure(error)}` });
   }
 });

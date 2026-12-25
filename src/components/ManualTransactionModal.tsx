@@ -7,6 +7,7 @@ import { useCategories } from '../hooks/useCategories';
 import { defaultCategory } from '../utils/categories';
 import { TransactionFields, TransactionFieldValues } from './TransactionFields';
 import { useModalKeys } from '../hooks/useModalKeys';
+import { errorMessage } from '../utils/errors';
 
 interface ManualTransactionModalProps {
   isOpen: boolean;
@@ -73,6 +74,9 @@ export const ManualTransactionModal: React.FC<ManualTransactionModalProps> = ({
           }
         : emptyFields()
     );
+    // Refills the form when it opens or its source changes. emptyFields is new on every
+    // render, so listing it would wipe what the owner is typing.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialTransaction, copyFrom, preset, isOpen, categories]);
 
   const isCopy = !initialTransaction && Boolean(copyFrom);
@@ -108,9 +112,9 @@ export const ManualTransactionModal: React.FC<ManualTransactionModalProps> = ({
         initialTransaction?.id
       );
       onClose();
-    } catch (error: any) {
+    } catch (error) {
       console.error('Failed saving transaction:', error);
-      setSaveError(error?.message || 'Transaksi gagal disimpan. Silakan coba lagi.');
+      setSaveError(errorMessage(error) || 'Transaksi gagal disimpan. Silakan coba lagi.');
     } finally {
       setIsSaving(false);
     }

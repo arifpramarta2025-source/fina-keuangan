@@ -1,19 +1,9 @@
 import React, { useState, useRef, useEffect } from 'react';
-import {
-  Bot,
-  Send,
-  Sparkles,
-  Loader2,
-  Globe,
-  Trash2,
-  ExternalLink,
-  HelpCircle,
-  TrendingUp,
-  AlertTriangle,
-} from 'lucide-react';
+import { Bot, Send, Sparkles, Loader2, Globe, Trash2, ExternalLink } from 'lucide-react';
 import { ChatMessage, BudgetSettings, Transaction } from '../types';
 import { askFinn } from '../services/finnChat';
 import { ChatText } from './ChatText';
+import { useDialogs } from '../hooks/useDialogs';
 import { buildFinnContext, type LoadedHistory } from '../utils/finnContext';
 import { getLocalDateString } from '../utils/constants';
 import {
@@ -21,6 +11,8 @@ import {
   saveChatHistory,
   subscribeToChatHistory,
 } from '../services/firestoreService';
+import { groundingSources } from '../utils/groundingSources';
+import { errorMessage } from '../utils/errors';
 
 interface FinaBotViewProps {
   userId: string;
@@ -53,6 +45,7 @@ export const FinaBotView: React.FC<FinaBotViewProps> = ({
   transactions,
   history: loadedHistory,
 }) => {
+  const dialogs = useDialogs();
   const [savedMessages, setSavedMessages] = useState<ChatMessage[]>([]);
   const savedMessagesRef = useRef<ChatMessage[]>([]);
   const messages = savedMessages.length > 0 ? savedMessages : [WELCOME_MESSAGE];
@@ -124,19 +117,7 @@ export const FinaBotView: React.FC<FinaBotViewProps> = ({
         setStreamingText
       );
 
-      // Check grounding sources
-      const sources: Array<{ title?: string; uri?: string }> = [];
-      const groundChunks = json.groundingMetadata?.groundingChunks;
-      if (Array.isArray(groundChunks)) {
-        for (const chunk of groundChunks) {
-          if (chunk.web?.uri?.startsWith('https://')) {
-            sources.push({
-              title: chunk.web.title || 'Sumber Web',
-              uri: chunk.web.uri,
-            });
-          }
-        }
-      }
+      const sources = groundingSources(json.groundingMetadata);
 
       const botMsg: ChatMessage = {
         id: `bot-${Date.now()}`,
@@ -149,18 +130,24 @@ export const FinaBotView: React.FC<FinaBotViewProps> = ({
       };
 
       appendMessage(botMsg);
-    } catch (err: any) {
+    } catch (err) {
       // Show the failure plainly: a canned reply could be mistaken for real analysis.
       console.warn('Finn could not reply:', err);
-      setChatError(err?.message || 'Finn belum bisa menjawab. Silakan coba lagi.');
+      setChatError(errorMessage(err) || 'Finn belum bisa menjawab. Silakan coba lagi.');
     } finally {
       setStreamingText(null);
       setIsLoading(false);
     }
   };
 
-  const handleClearChat = () => {
-    if (window.confirm('Hapus seluruh riwayat percakapan dengan Finn?')) {
+  const handleClearChat = async () => {
+    const confirmed = await dialogs.confirm({
+      title: 'Hapus riwayat percakapan?',
+      message: 'Seluruh percakapan dengan Finn akan dihapus permanen.',
+      confirmLabel: 'Hapus',
+      danger: true,
+    });
+    if (confirmed) {
       savedMessagesRef.current = [];
       setSavedMessages([]);
       deleteChatHistory(userId).catch((error) => {
@@ -247,7 +234,7 @@ export const FinaBotView: React.FC<FinaBotViewProps> = ({
 
               {/* Grounding Sources Citation if any */}
               {msg.groundingSources && msg.groundingSources.length > 0 && (
-                <div className="mt-3 pt-2.5 border-t border-slate-100 text-[11px] text-slate-500">
+                <div className="mt-3 pt-2.5 border-t border-slate-100 text-xs text-slate-500">
                   <span className="font-semibold block mb-1">Rujukan Google Search:</span>
                   <div className="flex flex-wrap gap-2">
                     {msg.groundingSources.slice(0, 3).map((src, i) => (
@@ -267,7 +254,7 @@ export const FinaBotView: React.FC<FinaBotViewProps> = ({
               )}
 
               <span
-                className={`text-[10px] block mt-1.5 text-right ${
+                className={`text-[11px] block mt-1.5 text-right ${
                   msg.role === 'user' ? 'text-slate-400' : 'text-slate-400'
                 }`}
               >
@@ -308,7 +295,7 @@ export const FinaBotView: React.FC<FinaBotViewProps> = ({
       {/* Suggested Quick Questions Bar */}
       <div className="px-4 py-2 border-t border-slate-100 bg-white overflow-x-auto no-scrollbar">
         <div className="flex items-center gap-1.5 whitespace-nowrap">
-          <span className="text-[11px] font-semibold text-slate-400 flex items-center gap-1">
+          <span className="text-xs font-semibold text-slate-400 flex items-center gap-1">
             <Sparkles className="w-3 h-3 text-blue-500" />
             Ide Pertanyaan:
           </span>

@@ -1,4 +1,4 @@
-import { Transaction, BudgetSettings, FinancialSummary, CategoryStat } from '../types';
+import { Transaction, FinancialSummary, CategoryStat } from '../types';
 import { CATEGORY_COLORS, getLocalDateString } from './constants';
 import { recordedBy } from './members';
 
@@ -53,7 +53,9 @@ export function calculateSummary(
   }
 
   const netCashflow = totalIncome - totalExpense;
-  const savingsRate = totalIncome > 0 ? ((totalIncome - totalExpense) / totalIncome) * 100 : 0;
+  // Saved money is what was set aside plus what is left unspent. Counting a deposit into
+  // savings as spending would make a month of diligent saving look like a month of none.
+  const savingsRate = totalIncome > 0 ? ((netCashflow + savingsTotal) / totalIncome) * 100 : 0;
 
   // Process category stats
   const topCategories: CategoryStat[] = Object.entries(categoryMap)

@@ -6,7 +6,8 @@ const STALL_TIMEOUT_MS = 45_000;
 
 export interface FinnReply {
   reply: string;
-  groundingMetadata: any;
+  /** Search sources from Gemini, passed through as received. sourcesFrom reads it. */
+  groundingMetadata: unknown;
   isInterrupted: boolean;
 }
 
@@ -55,7 +56,7 @@ async function streamReply(body: unknown, onText: (text: string) => void): Promi
   };
 
   let reply = '';
-  let groundingMetadata: any = null;
+  let groundingMetadata: unknown = null;
   let isDone = false;
   let serverError: string | null = null;
 
@@ -64,7 +65,7 @@ async function streamReply(body: unknown, onText: (text: string) => void): Promi
       text?: string;
       done?: boolean;
       error?: string;
-      groundingMetadata?: any;
+      groundingMetadata?: unknown;
     };
     if (data.text) {
       reply += data.text;

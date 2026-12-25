@@ -307,3 +307,35 @@ test('the old budget is used only when none exists', () => {
     false
   );
 });
+
+test('a file the security rules would refuse halfway is rejected before anything is written', () => {
+  const file = (data: Record<string, unknown>) =>
+    JSON.stringify({
+      format: BACKUP_FORMAT,
+      version: 1,
+      exportedAt: '2026-11-01T00:00:00.000Z',
+      transactions: [{ id: 'x', data: { type: 'expense', date: '2026-11-01', ...data } }],
+      settings: [],
+    });
+  assert.throws(() => parseBackup(file({ amount: -5 })), /tidak valid/);
+  assert.throws(() => parseBackup(file({ amount: 5, merchant: 7 })), /tidak valid/);
+  assert.throws(() => parseBackup(file({ amount: 5, category: ['Jajan'] })), /tidak valid/);
+});
+
+test('an allocation the rules would refuse is repaired instead of losing the backup', () => {
+  const file = (budgetClassification: unknown) =>
+    JSON.stringify({
+      format: BACKUP_FORMAT,
+      version: 1,
+      exportedAt: '2026-11-01T00:00:00.000Z',
+      transactions: [
+        { id: 'x', data: { type: 'expense', amount: 5, date: '2026-11-01', budgetClassification } },
+      ],
+      settings: [],
+    });
+  const read = (value: unknown) =>
+    parseBackup(file(value)).transactions[0].data.budgetClassification;
+  assert.equal(read('Wants'), 'wants');
+  assert.equal(read('kebutuhan'), 'needs');
+  assert.equal(read('savings'), 'savings');
+});
