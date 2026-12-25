@@ -1,10 +1,12 @@
 // The transaction table keeps its columns apart at desktop and tablet widths.
-import { open, seed, wipe, tx, OUT } from '../helpers.mjs';
+import { open, seed, wipe, tx, goToTab, finish, OUT } from '../helpers.mjs';
 import assert from 'assert';
-const S = OUT;
-const { b, p, errs } = await open();
-await wipe(p);
-await seed(p, [
+
+const { browser, page, errors } = await open();
+await wipe(page);
+
+// Long merchants, notes and categories: the text most likely to push a column out.
+await seed(page, [
   tx('a', 155000, '2026-11-05', {
     type: 'income',
     category: 'Insentif',
@@ -37,49 +39,53 @@ await seed(p, [
     paymentMethod: 'QRIS / E-Wallet',
   }),
 ]);
-await p.reload();
-for (const w of [900, 940, 1024, 1280]) {
-  await p.setViewportSize({ width: w, height: 900 });
-  await p.waitForTimeout(200);
-  await p.getByRole('button', { name: 'Riwayat' }).locator('visible=true').first().click();
-  await p.locator('table:visible tbody tr:has(td)').first().waitFor();
-  const r = await p.evaluate(() => {
-    const t = [...document.querySelectorAll('table')].find((x) => x.offsetParent);
-    const bad = [];
-    for (const td of t.querySelectorAll('td')) {
-      for (const el of td.querySelectorAll('*')) {
-        const a = el.getBoundingClientRect(),
-          c = td.getBoundingClientRect();
-        if (!el.classList.contains('truncate') && a.width && a.right > c.right + 0.5)
-          bad.push(el.textContent.slice(0, 30));
+await page.reload();
+
+for (const width of [900, 940, 1024, 1280]) {
+  await page.setViewportSize({ width, height: 900 });
+  await page.waitForTimeout(200);
+  await goToTab(page, 'Riwayat');
+  await page.locator('table:visible tbody tr:has(td)').first().waitFor();
+
+  const measured = await page.evaluate(() => {
+    const table = [...document.querySelectorAll('table')].find((element) => element.offsetParent);
+
+    // Text that sticks out of its own cell, unless it is meant to be cut with "...".
+    const spilling = [];
+    for (const cell of table.querySelectorAll('td')) {
+      const cellRight = cell.getBoundingClientRect().right;
+      for (const element of cell.querySelectorAll('*')) {
+        const box = element.getBoundingClientRect();
+        const isCutOnPurpose = element.classList.contains('truncate');
+        if (!isCutOnPurpose && box.width && box.right > cellRight + 0.5) {
+          spilling.push(element.textContent.slice(0, 30));
+        }
       }
     }
-    const rows = [...t.tBodies[0].rows].map((r) =>
-      [...r.cells].map((c) => Math.round(c.getBoundingClientRect().width))
-    );
+
     return {
-      page: [document.documentElement.scrollWidth, innerWidth],
-      table: [
-        t.scrollWidth,
-        t.clientWidth,
-        t.parentElement.scrollWidth,
-        t.parentElement.clientWidth,
-      ],
-      cols: rows[0],
-      bad,
+      contentWidth: document.documentElement.scrollWidth,
+      windowWidth: innerWidth,
+      tableAreaContentWidth: table.parentElement.scrollWidth,
+      tableAreaWidth: table.parentElement.clientWidth,
+      spilling,
     };
   });
-  console.log(w, JSON.stringify(r));
-  assert.equal(r.bad.length, 0, JSON.stringify(r.bad));
-  assert.ok(r.page[0] <= r.page[1]);
-  assert.ok(r.table[2] <= r.table[3]);
-  await p.locator('table:visible').scrollIntoViewIfNeeded();
-  await p.screenshot({ path: `${S}/table-${w}.png` });
+
+  assert.deepEqual(measured.spilling, [], `text leaves its column at ${width}px`);
+  assert.ok(measured.contentWidth <= measured.windowWidth, `page scrolls sideways at ${width}px`);
+  assert.ok(
+    measured.tableAreaContentWidth <= measured.tableAreaWidth,
+    `table scrolls sideways at ${width}px`
+  );
+  await page.locator('table:visible').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `${OUT}/table-${width}.png` });
 }
-await p.getByRole('button', { name: 'Dashboard' }).locator('visible=true').first().click();
-await p.getByText('Transaksi Terbaru').scrollIntoViewIfNeeded();
-await p.waitForTimeout(300);
-await p.screenshot({ path: `${S}/table-dash.png` });
-console.log('ok', errs);
-await wipe(p);
-await b.close();
+
+await goToTab(page, 'Dashboard');
+await page.getByText('Transaksi Terbaru').scrollIntoViewIfNeeded();
+await page.waitForTimeout(300);
+await page.screenshot({ path: `${OUT}/table-dash.png` });
+
+await wipe(page);
+await finish(browser, errors);

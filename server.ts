@@ -7,6 +7,7 @@ import 'dotenv/config';
 import express, { type Request, type Response } from 'express';
 import { limitAiRequests, requireOwner } from './server/auth.ts';
 import { hasApiKey } from './server/gemini.ts';
+import { securityHeaders } from './server/securityHeaders.ts';
 import { attachWebApp } from './server/webApp.ts';
 import { auditRouter } from './server/routes/audit.ts';
 import { chatRouter } from './server/routes/chat.ts';
@@ -15,6 +16,10 @@ import { parseTextRouter } from './server/routes/parseText.ts';
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
+
+// Do not announce which server software answers.
+app.disable('x-powered-by');
+app.use(securityHeaders);
 
 // Every AI route needs a member's login. The body is parsed only after that check.
 app.use('/api/ai', requireOwner, limitAiRequests, express.json({ limit: '12mb' }));

@@ -72,10 +72,30 @@ export function fakeAi() {
           nextReceiptHasDate = true;
           return sendJson(res, 200, { reset: true });
         }
-        if (!url.startsWith('/api/ai/parse-') && !url.startsWith('/api/ai/chat')) {
+        if (
+          !url.startsWith('/api/ai/parse-') &&
+          !url.startsWith('/api/ai/chat') &&
+          !url.startsWith('/api/ai/audit')
+        ) {
           return next();
         }
         const body = await readJson(req);
+
+        if (url.startsWith('/api/ai/audit')) {
+          // Like the real route: it writes around the figures it was given and adds none.
+          if (!body.facts?.score) return sendJson(res, 400, { error: 'Data audit tidak lengkap.' });
+          return sendJson(res, 200, {
+            success: true,
+            data: {
+              headline: `Narasi untuk ${body.facts.period.label}`,
+              analysis: 'Analisis tiruan.',
+              spendingLeaks: [],
+              emergencyStatusMessage: 'Pesan dana darurat tiruan.',
+              actionRecommendations: [{ priority: 1, title: 'Langkah', action: 'Aksi tiruan.' }],
+              inspirationalQuote: '',
+            },
+          });
+        }
 
         if (url.startsWith('/api/ai/parse-receipt')) {
           const date = nextReceiptHasDate ? '03/11/26' : '';

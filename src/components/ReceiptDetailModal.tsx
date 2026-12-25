@@ -131,7 +131,7 @@ export const ReceiptDetailModal: React.FC<ReceiptDetailModalProps> = ({
                     <div>
                       <div className="font-medium text-slate-900">{item.name}</div>
                       {item.qty && item.price && (
-                        <div className="text-[11px] text-slate-500">
+                        <div className="text-xs text-slate-500">
                           {item.qty}x @ {formatIDR(item.price)}
                         </div>
                       )}
@@ -166,7 +166,7 @@ export const ReceiptDetailModal: React.FC<ReceiptDetailModalProps> = ({
                     <span className="text-xs font-bold text-slate-900 block">
                       Dokumen PDF Invoice ({transaction.merchant})
                     </span>
-                    <span className="text-[11px] text-slate-500">
+                    <span className="text-xs text-slate-500">
                       Tersimpan secara aman di riwayat transaksi
                     </span>
                   </div>

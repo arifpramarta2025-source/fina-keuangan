@@ -60,11 +60,11 @@ export const TransactionCard: React.FC<TransactionCardProps> = ({
           </div>
 
           <p className="mt-0.5 text-xs text-slate-700 break-words">{categoryLine}</p>
-          <p className="mt-0.5 text-[11px] text-slate-500 break-words">{metaLine}</p>
-          <p className="mt-0.5 text-[11px] text-slate-500">
+          <p className="mt-0.5 text-xs text-slate-500 break-words">{metaLine}</p>
+          <p className="mt-0.5 text-xs text-slate-500">
             Dicatat oleh <span className="font-semibold text-slate-700">{recordedBy(tx)}</span>
           </p>
-          {tx.notes && <p className="mt-1 text-[11px] text-slate-500 break-words">{tx.notes}</p>}
+          {tx.notes && <p className="mt-1 text-xs text-slate-500 break-words">{tx.notes}</p>}
 
           {(hasDetail || onEdit || onCopy || onDelete) && (
             <div className="mt-1 -mr-2 flex items-center justify-end">

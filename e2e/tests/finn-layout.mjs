@@ -1,33 +1,34 @@
 // The Finn screen fits phone widths and renders bold text.
-import { chromium, wipe, OUT } from '../helpers.mjs';
+import { chromium, openPage, goToTab, finish, OUT } from '../helpers.mjs';
 import assert from 'assert';
-const S = OUT;
-const b = await chromium.launch();
-for (const w of [320, 390, 1280]) {
-  const ctx = await b.newContext({ viewport: { width: w, height: 844 } });
-  const p = await ctx.newPage();
-  const errs = [];
-  p.on('pageerror', (e) => errs.push(e.message));
-  await p.goto('http://localhost:5199/');
-  await p.waitForFunction(() => window.__auth?.currentUser, null, { timeout: 60000 });
-  await p.getByRole('button', { name: 'Finn AI' }).locator('visible=true').first().click();
-  await p.getByText('Data keuangan terhubung').waitFor();
-  assert.equal(await p.getByText('**').count(), 0);
-  assert.equal(await p.locator('strong', { hasText: 'Finn' }).count(), 1);
-  const r = await p.evaluate(() => {
-    const h = document.querySelector('h2');
-    const q = [...document.querySelectorAll('.no-scrollbar')].filter((e) => e.offsetParent);
+
+const browser = await chromium.launch();
+
+for (const width of [320, 390, 1280]) {
+  const { context, page, errors } = await openPage(browser, { viewport: { width, height: 844 } });
+  await goToTab(page, 'Finn AI');
+  await page.getByText('Data keuangan terhubung').waitFor();
+
+  // The greeting's **Finn** is drawn as bold text, not as asterisks.
+  assert.equal(await page.getByText('**').count(), 0);
+  assert.equal(await page.locator('strong', { hasText: 'Finn' }).count(), 1);
+
+  const layout = await page.evaluate(() => {
+    const scrollRows = [...document.querySelectorAll('.no-scrollbar')].filter(
+      (element) => element.offsetParent
+    );
     return {
-      page: [document.documentElement.scrollWidth, innerWidth],
-      title: h.textContent,
-      h: h.parentElement.getBoundingClientRect().height,
-      bar: q[0] ? getComputedStyle(q[0]).scrollbarWidth : null,
+      contentWidth: document.documentElement.scrollWidth,
+      windowWidth: innerWidth,
+      suggestionScrollbar: scrollRows[0] ? getComputedStyle(scrollRows[0]).scrollbarWidth : null,
     };
   });
-  console.log(w, JSON.stringify(r), errs);
-  assert.ok(r.page[0] <= r.page[1]);
-  assert.equal(r.bar, 'none');
-  await p.screenshot({ path: `${S}/finn-${w}.png` });
-  await ctx.close();
+  assert.ok(layout.contentWidth <= layout.windowWidth, `sideways scroll at ${width}px`);
+  assert.equal(layout.suggestionScrollbar, 'none');
+
+  await page.screenshot({ path: `${OUT}/finn-${width}.png` });
+  assert.deepEqual(errors, []);
+  await context.close();
 }
-await b.close();
+
+await finish(browser);

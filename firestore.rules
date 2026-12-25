@@ -33,6 +33,64 @@ service cloud.firestore {
       return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    // A transaction's figures must be usable in a sum: a real number, a real date, a known
+    // direction. Optional fields may be absent, as on records from older versions.
+    function isValidTransaction(data) {
+      return data.amount is number
+        && data.amount >= 0
+        && data.date is string
+        && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && (!('type' in data) || data.type in ['income', 'expense'])
+        && (!('budgetClassification' in data)
+          || data.budgetClassification in ['needs', 'wants', 'savings'])
+        && (!('merchant' in data) || data.merchant is string)
+        && (!('category' in data) || data.category is string);
+    }
+
+    // Settings are saved whole, so each save is checked whole. A field may be absent, as on
+    // documents from older versions, but one that is present must have a usable shape.
+    // Keep this in step with withValidSetting in src/utils/settingRules.ts.
+    function isAmountOrAbsent(data, field) {
+      return !(field in data) || (data[field] is number && data[field] >= 0);
+    }
+
+    function isPercentageOrAbsent(data, field) {
+      return !(field in data)
+        || (data[field] is number && data[field] >= 0 && data[field] <= 100);
+    }
+
+    function isListOrAbsent(data, field) {
+      return !(field in data) || data[field] is list;
+    }
+
+    function isValidBudget(data) {
+      return isAmountOrAbsent(data, 'monthlyIncomeTarget')
+        && isAmountOrAbsent(data, 'emergencyFundTarget')
+        && isAmountOrAbsent(data, 'currentEmergencyFund')
+        && isPercentageOrAbsent(data, 'needsPercentage')
+        && isPercentageOrAbsent(data, 'wantsPercentage')
+        && isPercentageOrAbsent(data, 'savingsPercentage');
+    }
+
+    function isValidSetting(settingId, data) {
+      return settingId == 'budget' ? isValidBudget(data)
+        : settingId == 'categories'
+          ? isListOrAbsent(data, 'expense') && isListOrAbsent(data, 'income')
+        : (settingId == 'chat' || settingId.matches('^chat_.*$'))
+          ? isListOrAbsent(data, 'messages')
+            && (!('messages' in data) || data.messages.size() <= 200)
+        : settingId == 'audit' ? (!('result' in data) || data.result is map)
+        : settingId.matches('^receipt_.*$') ? data.image is string
+        : true;
+    }
+
+    // An edit that leaves these fields alone may pass even on an old record that would not
+    // pass today, so one odd record cannot block a rename or a restore of the rest.
+    function keepsTransactionFigures() {
+      return !request.resource.data.diff(resource.data).affectedKeys()
+        .hasAny(['amount', 'date', 'type', 'budgetClassification', 'merchant', 'category']);
+    }
+
     // Tells a member which account holds the shared ledger. Set once, by the owner only.
     match /ledger/main {
       allow read: if isMember();
@@ -51,10 +109,12 @@ service cloud.firestore {
         allow read: if isMember();
         allow create: if isMember()
           && isValidId(transactionId)
-          && request.resource.data.userId == userId;
+          && request.resource.data.userId == userId
+          && isValidTransaction(request.resource.data);
         allow update: if isMember()
           && isValidId(transactionId)
-          && request.resource.data.userId == userId;
+          && request.resource.data.userId == userId
+          && (keepsTransactionFigures() || isValidTransaction(request.resource.data));
         allow delete: if isMember()
           && isValidId(transactionId);
       }
@@ -64,13 +124,18 @@ service cloud.firestore {
         allow read: if isMember();
         allow create: if isMember()
           && isValidId(activityId)
-          && request.resource.data.actorUid == request.auth.uid;
+          && request.resource.data.actorUid == request.auth.uid
+          && request.resource.data.at is string;
         allow update, delete: if false;
       }
 
       // Subcollection or document for settings (e.g., budget)
       match /settings/{settingId} {
-        allow read, write: if isMember() && isValidId(settingId) && canAccessSetting(settingId);
+        allow read, delete: if isMember() && isValidId(settingId) && canAccessSetting(settingId);
+        allow create, update: if isMember()
+          && isValidId(settingId)
+          && canAccessSetting(settingId)
+          && isValidSetting(settingId, request.resource.data);
       }
     }
 

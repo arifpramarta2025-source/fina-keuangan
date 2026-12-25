@@ -6,6 +6,11 @@ import { readCurrentDate } from '../requestDate.ts';
 import { parseTransactionLocally } from '../../src/utils/nlpParser.ts';
 import { normalizeDate } from '../../src/utils/dates.ts';
 import { buildSubCategoryGuide, resolveAiCategoryLists } from '../../src/utils/categories.ts';
+import { PAYMENT_METHODS } from '../../src/utils/constants.ts';
+
+// A short sentence is read in a second or two. Two models at this limit still answer before
+// the browser stops waiting (see PARSE_WAIT_MS in SmartTextModal), so no call runs unheard.
+const PARSE_TIMEOUT_MS = 6_000;
 
 export const parseTextRouter = Router();
 const router = parseTextRouter;
@@ -44,14 +49,16 @@ Perhatikan kata-kata khas Indonesia:
 - subCategory hanya diisi untuk kategori berikut dan harus sama persis dengan daftarnya. Untuk kategori lain, kosongkan.
 ${buildSubCategoryGuide(lists)}
 - Jenis: 'expense' (pengeluaran) atau 'income' (pemasukan)
-- Metode Pembayaran: 'Tunai', 'Transfer Bank', 'QRIS / E-Wallet', 'Kartu Kredit', 'Lainnya'
-- SubKategori (contoh: "Kopi", "Groceries", "Bensin", "Langganan", dll)`;
+- Metode Pembayaran harus salah satu dari: ${PAYMENT_METHODS.join(', ')}`;
 
-    let parsedJson: any = null;
+    let parsedJson: object | null = null;
+    // Tells the browser whether the AI or the plain local parser filled the draft.
+    let source: 'ai' | 'local' = 'ai';
 
     try {
       const response = await callGemini({
         contents: prompt,
+        timeoutMs: PARSE_TIMEOUT_MS,
         config: {
           responseMimeType: 'application/json',
           responseSchema: {
@@ -86,6 +93,7 @@ ${buildSubCategoryGuide(lists)}
               },
               paymentMethod: {
                 type: Type.STRING,
+                enum: [...PAYMENT_METHODS],
                 description: 'Metode pembayaran yang digunakan',
               },
               notes: {
@@ -94,6 +102,7 @@ ${buildSubCategoryGuide(lists)}
               },
               budgetClassification: {
                 type: Type.STRING,
+                enum: ['needs', 'wants', 'savings'],
                 description:
                   "'needs' (kebutuhan pokok), 'wants' (keinginan/gaya hidup), atau 'savings' (tabungan/investasi)",
               },
@@ -103,19 +112,18 @@ ${buildSubCategoryGuide(lists)}
         },
       });
 
-      parsedJson = JSON.parse(response.text || '{}');
-      parsedJson.date = normalizeDate(parsedJson.date) ?? '';
+      const draft: Record<string, unknown> = JSON.parse(response.text || '{}');
+      draft.date = normalizeDate(draft.date) ?? '';
+      parsedJson = draft;
     } catch (apiErr) {
       console.warn('Using intelligent offline fallback parser:', apiErr);
       parsedJson = parseTransactionLocally(text, todayStr);
+      source = 'local';
     }
 
-    return res.json({ success: true, data: parsedJson });
-  } catch (error: any) {
+    return res.json({ success: true, data: parsedJson, source });
+  } catch (error) {
     console.error('Error parsing text transaction:', error);
-    return res.status(500).json({
-      error: 'Gagal menganalisis teks transaksi',
-      details: error?.message || 'Unknown error',
-    });
+    return res.status(500).json({ error: 'Gagal menganalisis teks transaksi' });
   }
 });

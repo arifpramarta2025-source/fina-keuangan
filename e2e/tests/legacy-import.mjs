@@ -1,10 +1,20 @@
 // Importing transactions an older version left in the browser, without duplicates.
-import { open, seed, get, wipe, tx } from '../helpers.mjs';
+import {
+  open,
+  seed,
+  get,
+  wipe,
+  tx,
+  step,
+  finish,
+  countTransactions,
+  answerDialog,
+} from '../helpers.mjs';
 import assert from 'assert';
-const { b, p, errs } = await open();
-await wipe(p);
-await seed(p, [tx('ada', 25000, '2025-01-05', { merchant: 'Warung' })]);
-await p.evaluate(() => {
+const { browser, page, errors } = await open();
+await wipe(page);
+await seed(page, [tx('ada', 25000, '2025-01-05', { merchant: 'Warung' })]);
+await page.evaluate(() => {
   localStorage.setItem(
     'fina_wpu_transactions_v1',
     JSON.stringify([
@@ -38,46 +48,43 @@ await p.evaluate(() => {
     })
   );
 });
-await p.reload();
-await p.getByText('Anggaran').first().waitFor();
-await p.getByRole('button', { name: 'Anggaran' }).first().click();
-await p.getByText('3 transaksi lama, 1 di antaranya data contoh').waitFor();
-await p.getByRole('button', { name: 'Periksa Duplikasi' }).click();
-await p.getByText('1 transaksi akan diimpor').waitFor();
+await page.reload();
+await page.getByText('Anggaran').first().waitFor();
+
+step('The old data is found and checked for duplicates before importing');
+await page.getByRole('button', { name: 'Anggaran' }).first().click();
+await page.getByText('3 transaksi lama, 1 di antaranya data contoh').waitFor();
+await page.getByRole('button', { name: 'Periksa Duplikasi' }).click();
+await page.getByText('1 transaksi akan diimpor').waitFor();
 assert.equal(
-  await p.getByRole('button', { name: 'Hapus Data Lama dari Browser' }).count(),
+  await page.getByRole('button', { name: 'Hapus Data Lama dari Browser' }).count(),
   0,
   'hapus disembunyikan sebelum impor'
 );
-await p.getByRole('button', { name: 'Impor 3 Data' }).click();
-await p.getByText('1 transaksi lama berhasil diimpor').waitFor();
-await p.getByText('0 transaksi akan diimpor').waitFor();
+
+step('Import skips the sample row and the duplicate, and keeps the old copy');
+await page.getByRole('button', { name: 'Impor 3 Data' }).click();
+await page.getByText('1 transaksi lama berhasil diimpor').waitFor();
+await page.getByText('0 transaksi akan diimpor').waitFor();
 assert.equal(
-  await p.evaluate(() => !!localStorage.getItem('fina_wpu_transactions_v1')),
+  await page.evaluate(() => !!localStorage.getItem('fina_wpu_transactions_v1')),
   true,
   'belum dihapus tanpa konfirmasi'
 );
-assert.equal((await get(p, 'settings', 'budget')).monthlyIncomeTarget, 1);
-let n = await p.evaluate(
-  async () =>
-    (
-      await window.__fs.getDocs(
-        window.__fs.collection(window.__db, 'users', window.__auth.currentUser.uid, 'transactions')
-      )
-    ).size
-);
-assert.equal(n, 2);
-p.once('dialog', (d) => d.dismiss());
-await p.getByRole('button', { name: 'Hapus Data Lama dari Browser' }).click();
+assert.equal((await get(page, 'settings', 'budget')).monthlyIncomeTarget, 1);
+assert.equal(await countTransactions(page), 2);
+
+step('The old copy is removed only after the owner confirms');
+await page.getByRole('button', { name: 'Hapus Data Lama dari Browser' }).click();
+await answerDialog(page, { accept: false });
 assert.equal(
-  await p.evaluate(() => !!localStorage.getItem('fina_wpu_transactions_v1')),
+  await page.evaluate(() => !!localStorage.getItem('fina_wpu_transactions_v1')),
   true,
   'batal = tetap'
 );
-p.once('dialog', (d) => d.accept());
-await p.getByRole('button', { name: 'Hapus Data Lama dari Browser' }).click();
-await p.getByText('Data lama sudah dihapus').waitFor();
-assert.equal(await p.evaluate(() => localStorage.getItem('fina_wpu_transactions_v1')), null);
-console.log('pr4 ok', errs);
-await wipe(p);
-await b.close();
+await page.getByRole('button', { name: 'Hapus Data Lama dari Browser' }).click();
+await answerDialog(page);
+await page.getByText('Data lama sudah dihapus').waitFor();
+assert.equal(await page.evaluate(() => localStorage.getItem('fina_wpu_transactions_v1')), null);
+await wipe(page);
+await finish(browser, errors);

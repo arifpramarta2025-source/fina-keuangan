@@ -11,6 +11,7 @@ import {
   where,
   writeBatch,
   type Unsubscribe,
+  type DocumentData,
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import type { Transaction } from '../../types';
@@ -24,7 +25,7 @@ function receiptDocRef(userId: string, transactionId: string) {
   return doc(db, 'users', userId, 'settings', `receipt_${transactionId}`);
 }
 
-function toTransaction(id: string, data: Record<string, any>): Transaction {
+function toTransaction(id: string, data: DocumentData): Transaction {
   return {
     id,
     type: data.type || 'expense',
@@ -172,6 +173,27 @@ export async function deleteTransactionFromFirestore(
   batch.delete(receiptDocRef(userId, transaction.id));
   addActivityToBatch(batch, userId, describeDelete(transaction));
   await batch.commit();
+}
+
+// A batch holds 500 writes, and each transaction here takes two: itself and its receipt.
+const DELETE_BATCH_SIZE = 200;
+
+/**
+ * Deletes many transactions with their receipt photos. The caller logs the run once; logging
+ * every row would bury the Log Aktivitas. Running it again after a failure is safe.
+ */
+export async function deleteTransactionsInBatches(
+  userId: string,
+  transactions: Transaction[]
+): Promise<void> {
+  for (let start = 0; start < transactions.length; start += DELETE_BATCH_SIZE) {
+    const batch = writeBatch(db);
+    for (const transaction of transactions.slice(start, start + DELETE_BATCH_SIZE)) {
+      batch.delete(doc(db, 'users', userId, 'transactions', transaction.id));
+      batch.delete(receiptDocRef(userId, transaction.id));
+    }
+    await confirmWrite(() => batch.commit(), RESTORE_BATCH_TIMEOUT_MS);
+  }
 }
 
 /** Sets the same fields on many transactions. Running it again after a failure is safe. */

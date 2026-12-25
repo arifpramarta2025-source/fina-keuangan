@@ -1,17 +1,7 @@
 import React, { useState, useRef } from 'react';
-import {
-  X,
-  Camera,
-  Upload,
-  Sparkles,
-  Loader2,
-  CheckCircle2,
-  FileText,
-  AlertCircle,
-  Receipt,
-  ArrowRight,
-} from 'lucide-react';
-import { Transaction, ReceiptItem, BudgetClassification } from '../types';
+import { X, Camera, Upload, Loader2, CheckCircle2, FileText, AlertCircle } from 'lucide-react';
+import { Transaction, ReceiptItem } from '../types';
+import { toAmount, toClassification, toPaymentMethod } from '../utils/transactionInput';
 import { formatIDR, getLocalDateString } from '../utils/constants';
 import { useCategories } from '../hooks/useCategories';
 import { normalizeSelection, toAiCategoryLists } from '../utils/categories';
@@ -21,8 +11,34 @@ import { TransactionFields, TransactionFieldValues } from './TransactionFields';
 import { compressReceiptImage, MAX_STORED_RECEIPT_CHARS } from '../utils/imageCompress';
 import { postAi } from '../services/api';
 import { useModalKeys } from '../hooks/useModalKeys';
+import { pdfPreviewSource } from '../utils/pdfPreview';
+import { errorMessage } from '../utils/errors';
 
 const MAX_PDF_BYTES = 8 * 1024 * 1024;
+
+/** One line of a receipt as the AI read it. Nothing here is trusted until converted. */
+interface ScannedItem {
+  name?: string;
+  qty?: unknown;
+  price?: unknown;
+  total?: unknown;
+}
+
+/** The draft /api/ai/parse-receipt returns. The AI fills it, so every field may be missing. */
+interface ScannedReceipt {
+  merchant?: string;
+  date?: unknown;
+  time?: string;
+  totalAmount?: unknown;
+  subtotal?: unknown;
+  taxAmount?: unknown;
+  category?: string;
+  subCategory?: string;
+  paymentMethod?: unknown;
+  budgetClassification?: unknown;
+  items?: ScannedItem[];
+  notes?: unknown;
+}
 
 interface ReceiptScannerModalProps {
   isOpen: boolean;
@@ -132,7 +148,7 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
         throw new Error(json.error || 'Gagal memproses struk dengan OCR Gemini');
       }
 
-      const d = json.data;
+      const d: ScannedReceipt = json.data;
       const today = getLocalDateString();
       const receiptDate = normalizeDate(d.date);
       setDateHint(
@@ -151,13 +167,13 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
         merchant: d.merchant || 'Merchant Struk',
         date: defaultDate ?? receiptDate ?? today,
         time: d.time || '',
-        amount: Number(d.totalAmount) || 0,
+        amount: toAmount(d.totalAmount),
         subtotal: d.subtotal ? Number(d.subtotal) : undefined,
         taxAmount: d.taxAmount ? Number(d.taxAmount) : undefined,
         ...normalizeSelection(categories, 'expense', d.category, d.subCategory),
-        paymentMethod: d.paymentMethod || 'QRIS / E-Wallet',
+        paymentMethod: toPaymentMethod(d.paymentMethod),
         items: Array.isArray(d.items)
-          ? d.items.map((it: any) => ({
+          ? d.items.map((it: ScannedItem) => ({
               name: it.name || 'Item',
               qty: Number(it.qty) || 1,
               price: Number(it.price) || Number(it.total) || 0,
@@ -165,11 +181,11 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
             }))
           : [],
         notes: typeof d.notes === 'string' ? d.notes : '',
-        budgetClassification: (d.budgetClassification as BudgetClassification) || 'needs',
+        budgetClassification: toClassification(d.budgetClassification),
       });
-    } catch (err: any) {
+    } catch (err) {
       console.warn('Receipt could not be read:', err);
-      setError(err?.message || 'Struk belum bisa dibaca AI. Silakan coba lagi');
+      setError(errorMessage(err) || 'Struk belum bisa dibaca AI. Silakan coba lagi');
     } finally {
       setIsLoading(false);
     }
@@ -205,9 +221,9 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
 
       handleReset();
       onClose();
-    } catch (error: any) {
-      console.error('Failed saving receipt:', error);
-      setSaveError(error?.message || 'Transaksi gagal disimpan. Silakan coba lagi.');
+    } catch (saveFailure) {
+      console.error('Failed saving receipt:', saveFailure);
+      setSaveError(errorMessage(saveFailure) || 'Transaksi gagal disimpan. Silakan coba lagi.');
     } finally {
       setIsSaving(false);
     }
@@ -244,9 +260,6 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                 <h3 className="font-semibold text-slate-900 text-sm">
                   Scan Struk & PDF Invoice (Gemini AI)
                 </h3>
-                <span className="text-[10px] font-semibold text-teal-800 bg-teal-100/70 px-2 py-0.5 rounded">
-                  Transaction Factory
-                </span>
               </div>
               <p className="text-xs text-slate-500">
                 {defaultDate
@@ -341,12 +354,13 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                       <span className="text-xs font-bold text-slate-900 truncate max-w-[220px]">
                         {fileName || 'Dokumen_Invoice.pdf'}
                       </span>
-                      <span className="text-[11px] text-slate-500 mt-0.5">
-                        Invoice Digital (PDF)
-                      </span>
+                      <span className="text-xs text-slate-500 mt-0.5">Invoice Digital (PDF)</span>
                       <div className="mt-2.5 w-full h-48 rounded-lg overflow-hidden border border-slate-200 bg-white">
+                        {/* A sandbox would stop the browser's PDF viewer from drawing the file.
+                            pdfPreviewSource makes sure nothing but that viewer opens it. */}
+                        {/* eslint-disable-next-line react/iframe-missing-sandbox */}
                         <iframe
-                          src={selectedImage}
+                          src={pdfPreviewSource(selectedImage)}
                           title="PDF Preview"
                           className="w-full h-full border-0"
                         />
@@ -411,7 +425,7 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                     {/* Itemized Table Breakdown */}
                     {parsedData.items.length > 0 && (
                       <div className="mt-3">
-                        <p className="text-[11px] font-semibold text-slate-600 mb-1">
+                        <p className="text-xs font-semibold text-slate-600 mb-1">
                           Rincian Item yang Terdeteksi ({parsedData.items.length} item):
                         </p>
                         <div className="max-h-36 overflow-y-auto border border-slate-200 rounded-lg divide-y divide-slate-100 text-xs">
@@ -434,7 +448,7 @@ export const ReceiptScannerModal: React.FC<ReceiptScannerModalProps> = ({
                     )}
 
                     {isFileTooLargeToStore && (
-                      <p className="mt-4 text-[11px] text-amber-700">
+                      <p className="mt-4 text-xs text-amber-700">
                         File terlalu besar untuk disimpan. Hanya data transaksinya yang akan
                         tersimpan.
                       </p>

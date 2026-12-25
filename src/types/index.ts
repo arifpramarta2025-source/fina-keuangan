@@ -84,16 +84,24 @@ export interface AuditResult {
     wantsPercentage: number;
     savingsPercentage: number;
     analysis: string;
+    /** The owner's targets at audit time. Missing on audits saved by older versions. */
+    targets?: { needs: number; wants: number; savings: number };
   };
   spendingLeaks: SpendingLeak[];
   emergencyFundEvaluation: {
-    monthsCovered: number;
+    /** Null when no full month was recorded to measure living costs. */
+    monthsCovered: number | null;
     targetMonths: number;
     statusMessage: string;
   };
   actionRecommendations: ActionRecommendation[];
   inspirationalQuote: string;
+  /** ISO time. Older audits stored only the hour and minute. */
   generatedAt: string;
+  /** The audited month, e.g. "November 2026". Missing on older audits. */
+  periodLabel?: string;
+  /** How the score was reached. Missing on older audits, whose score came from the AI. */
+  scoreBreakdown?: Array<{ label: string; points: number; max: number; note: string }>;
 }
 
 export interface ChatMessage {

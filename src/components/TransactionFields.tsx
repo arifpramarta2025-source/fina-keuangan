@@ -2,9 +2,12 @@ import React from 'react';
 import { BudgetClassification, PaymentMethod } from '../types';
 import { useCategories } from '../hooks/useCategories';
 import { visibleCategoryNames } from '../utils/categories';
-import { PAYMENT_METHODS, formatIDR, withCurrentOption } from '../utils/constants';
+import { PAYMENT_METHODS, withCurrentOption } from '../utils/constants';
 import { SubCategoryField } from './SubCategoryField';
 import { MerchantField } from './MerchantField';
+import { AmountInput } from './AmountInput';
+import { useTransactionHistory } from '../hooks/useTransactionHistory';
+import { usualClassification } from '../utils/suggestions';
 
 export interface TransactionFieldValues {
   type: 'income' | 'expense';
@@ -40,40 +43,25 @@ export const TransactionFields: React.FC<TransactionFieldsProps> = ({
 }) => {
   const categories = useCategories();
   const isIncome = value.type === 'income';
-  const stepAmount = (delta: number) =>
-    onChange({ amount: Math.max(1, (value.amount || 0) + delta) });
+  const history = useTransactionHistory();
 
   return (
     <div className="space-y-3">
       <div>
         <label htmlFor="tx-amount" className={LABEL}>
-          Nominal (IDR)
+          Nominal
         </label>
         <div className="relative">
           <span className="absolute left-3.5 top-2.5 text-sm font-semibold text-slate-400">Rp</span>
-          <input
+          <AmountInput
             id="tx-amount"
-            type="number"
-            min="1"
-            step="1"
             required
-            value={value.amount || ''}
-            onChange={(e) =>
-              onChange({ amount: Math.max(0, Math.floor(Number(e.target.value) || 0)) })
-            }
-            onKeyDown={(e) => {
-              if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-                e.preventDefault();
-                stepAmount(e.key === 'ArrowUp' ? 1000 : -1000);
-              }
-            }}
-            placeholder="0"
+            value={value.amount || 0}
+            step={1000}
+            onChange={(amount) => onChange({ amount })}
             className="w-full pl-10 pr-3.5 py-2.5 text-base font-bold text-slate-900 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
           />
         </div>
-        {value.amount > 0 && (
-          <span className="text-[11px] text-emerald-600 mt-1 block">{formatIDR(value.amount)}</span>
-        )}
       </div>
 
       <MerchantField
@@ -107,7 +95,16 @@ export const TransactionFields: React.FC<TransactionFieldsProps> = ({
           <select
             id="tx-category"
             value={value.category}
-            onChange={(e) => onChange({ category: e.target.value, subCategory: '' })}
+            onChange={(e) => {
+              const category = e.target.value;
+              // Each category usually sits in one allocation, so the form follows the history.
+              const usual = isIncome ? null : usualClassification(history, category);
+              onChange({
+                category,
+                subCategory: '',
+                ...(usual ? { budgetClassification: usual } : {}),
+              });
+            }}
             className={INPUT}
           >
             {withCurrentOption(visibleCategoryNames(categories, value.type), value.category).map(
@@ -163,7 +160,7 @@ export const TransactionFields: React.FC<TransactionFieldsProps> = ({
         </div>
       </div>
       {dateHint && (
-        <p role="status" className="-mt-1.5 text-[11px] text-amber-700">
+        <p role="status" className="-mt-1.5 text-xs text-amber-700">
           {dateHint}
         </p>
       )}

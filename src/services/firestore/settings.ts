@@ -12,6 +12,7 @@ import { db } from '../firebase';
 import type { AuditResult, ChatMessage, BudgetSettings } from '../../types';
 import { readPercentage } from '../../utils/storage';
 import { parseCategoryConfig, type CategoryConfig } from '../../utils/categories';
+import { withValidSetting } from '../../utils/settingRules';
 import { describeBudget } from '../../utils/activityLog';
 import { addActivityToBatch, getActor } from './activity';
 import { withoutUndefined } from './common';
@@ -86,8 +87,11 @@ export async function saveBudgetToFirestore(
   before: BudgetSettings
 ): Promise<void> {
   const batch = writeBatch(db);
+  // The form gives numbers in range. Passing them through the same check as a restore means a
+  // figure the rules would refuse is left out instead of failing the whole save.
+  const { data } = withValidSetting({ id: 'budget', data: { ...budget } });
   batch.set(doc(db, 'users', userId, 'settings', 'budget'), {
-    ...budget,
+    ...data,
     userId,
     updatedAt: new Date().toISOString(),
   });

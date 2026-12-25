@@ -2,12 +2,14 @@ import React, { useMemo, useState } from 'react';
 import { AlertTriangle, Check, Loader2 } from 'lucide-react';
 import { applyRestoreWrites, fetchAllUserDocs, recordActivity } from '../services/firestoreService';
 import { BackupDoc } from '../utils/backup';
+import { useDialogs } from '../hooks/useDialogs';
 import {
   clearLegacyBrowserData,
   inspectLegacyBrowserData,
   planLegacyImport,
   readLegacyBudget,
 } from '../utils/legacyData';
+import { errorMessage } from '../utils/errors';
 
 interface LegacyImportPanelProps {
   userId: string;
@@ -20,6 +22,7 @@ interface StoredSnapshot {
 }
 
 export const LegacyImportPanel: React.FC<LegacyImportPanelProps> = ({ userId, onDataChanged }) => {
+  const dialogs = useDialogs();
   const [legacy, setLegacy] = useState(inspectLegacyBrowserData);
   const [stored, setStored] = useState<StoredSnapshot | null>(null);
   const [includeSamples, setIncludeSamples] = useState(false);
@@ -66,7 +69,7 @@ export const LegacyImportPanel: React.FC<LegacyImportPanelProps> = ({ userId, on
     setError(null);
     try {
       await refreshStored();
-    } catch (err: any) {
+    } catch (err) {
       console.error('Failed checking legacy data:', err);
       setError('Data gagal diperiksa. Periksa koneksi lalu coba lagi.');
     } finally {
@@ -87,20 +90,24 @@ export const LegacyImportPanel: React.FC<LegacyImportPanelProps> = ({ userId, on
       setDone(`${plan.transactionCount} transaksi lama berhasil diimpor.`);
       await refreshStored();
       await onDataChanged();
-    } catch (err: any) {
+    } catch (err) {
       console.error('Failed importing legacy data:', err);
       setError(
-        `${err?.message || 'Impor terhenti.'} Jalankan lagi, data yang sudah masuk tidak terduplikasi.`
+        `${errorMessage(err) || 'Impor terhenti.'} Jalankan lagi, data yang sudah masuk tidak terduplikasi.`
       );
     } finally {
       setBusy(false);
     }
   };
 
-  const handleClear = () => {
-    const confirmed = window.confirm(
-      'Hapus data lama dari browser ini? Data di Firestore tidak berubah, tetapi data lama di browser tidak bisa dikembalikan.'
-    );
+  const handleClear = async () => {
+    const confirmed = await dialogs.confirm({
+      title: 'Hapus data lama dari browser ini?',
+      message:
+        'Data di Firestore tidak berubah, tetapi data lama di browser tidak bisa dikembalikan.',
+      confirmLabel: 'Hapus',
+      danger: true,
+    });
     if (!confirmed) return;
     try {
       clearLegacyBrowserData();

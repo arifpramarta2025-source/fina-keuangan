@@ -1,14 +1,9 @@
 import React, { useState } from 'react';
-import {
-  SlidersHorizontal,
-  Check,
-  ShieldAlert,
-  Sparkles,
-  PiggyBank,
-  Calculator,
-} from 'lucide-react';
+import { SlidersHorizontal, Check, PiggyBank, Calculator } from 'lucide-react';
 import { BudgetSettings } from '../types';
 import { formatIDR } from '../utils/constants';
+import { AmountInput } from './AmountInput';
+import { errorMessage } from '../utils/errors';
 
 interface BudgetSettingsViewProps {
   settings: BudgetSettings;
@@ -33,9 +28,9 @@ export const BudgetSettingsView: React.FC<BudgetSettingsViewProps> = ({ settings
       await onSave(formData);
       setIsSaved(true);
       setTimeout(() => setIsSaved(false), 3000);
-    } catch (error: any) {
+    } catch (error) {
       console.error('Failed saving budget:', error);
-      setSaveError(error?.message || 'Pengaturan gagal disimpan. Silakan coba lagi.');
+      setSaveError(errorMessage(error) || 'Pengaturan gagal disimpan. Silakan coba lagi.');
     } finally {
       setIsSaving(false);
     }
@@ -77,114 +72,72 @@ export const BudgetSettingsView: React.FC<BudgetSettingsViewProps> = ({ settings
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
             <div>
-              <label className="text-slate-600 block mb-1 font-medium">
-                Estimasi Pemasukan Bulanan (IDR)
+              <label
+                htmlFor="budget-monthlyIncomeTarget"
+                className="text-slate-600 block mb-1 font-medium"
+              >
+                Estimasi Pemasukan Bulanan
               </label>
-              <input
-                type="number"
-                min="0"
-                step="1"
-                value={formData.monthlyIncomeTarget || ''}
-                onChange={(e) =>
-                  setFormData({
-                    ...formData,
-                    monthlyIncomeTarget: Math.max(0, Math.floor(Number(e.target.value) || 0)),
-                  })
-                }
-                onKeyDown={(e) => {
-                  if (e.key === 'ArrowUp') {
-                    e.preventDefault();
-                    setFormData((prev) => ({
-                      ...prev,
-                      monthlyIncomeTarget: (prev.monthlyIncomeTarget || 0) + 500000,
-                    }));
-                  } else if (e.key === 'ArrowDown') {
-                    e.preventDefault();
-                    setFormData((prev) => ({
-                      ...prev,
-                      monthlyIncomeTarget: Math.max(0, (prev.monthlyIncomeTarget || 0) - 500000),
-                    }));
+              <div className="relative">
+                <span className="absolute left-3 top-2 text-sm font-semibold text-slate-400">
+                  Rp
+                </span>
+                <AmountInput
+                  id="budget-monthlyIncomeTarget"
+                  value={formData.monthlyIncomeTarget}
+                  step={500000}
+                  onChange={(amount) =>
+                    setFormData((prev) => ({ ...prev, monthlyIncomeTarget: amount }))
                   }
-                }}
-                className="w-full px-3 py-2 text-sm font-bold text-slate-900 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white"
-              />
-              <span className="text-[11px] text-emerald-600 mt-1 block">
-                {formatIDR(formData.monthlyIncomeTarget)}
-              </span>
+                  className="w-full pl-10 pr-3 py-2 text-sm font-bold text-slate-900 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white"
+                />
+              </div>
             </div>
 
             <div>
-              <label className="text-slate-600 block mb-1 font-medium">
-                Target Dana Darurat Ideal (IDR)
+              <label
+                htmlFor="budget-emergencyFundTarget"
+                className="text-slate-600 block mb-1 font-medium"
+              >
+                Target Dana Darurat Ideal
               </label>
-              <input
-                type="number"
-                min="0"
-                step="1"
-                value={formData.emergencyFundTarget || ''}
-                onChange={(e) =>
-                  setFormData({
-                    ...formData,
-                    emergencyFundTarget: Math.max(0, Math.floor(Number(e.target.value) || 0)),
-                  })
-                }
-                onKeyDown={(e) => {
-                  if (e.key === 'ArrowUp') {
-                    e.preventDefault();
-                    setFormData((prev) => ({
-                      ...prev,
-                      emergencyFundTarget: (prev.emergencyFundTarget || 0) + 1000000,
-                    }));
-                  } else if (e.key === 'ArrowDown') {
-                    e.preventDefault();
-                    setFormData((prev) => ({
-                      ...prev,
-                      emergencyFundTarget: Math.max(0, (prev.emergencyFundTarget || 0) - 1000000),
-                    }));
+              <div className="relative">
+                <span className="absolute left-3 top-2 text-sm font-semibold text-slate-400">
+                  Rp
+                </span>
+                <AmountInput
+                  id="budget-emergencyFundTarget"
+                  value={formData.emergencyFundTarget}
+                  step={1000000}
+                  onChange={(amount) =>
+                    setFormData((prev) => ({ ...prev, emergencyFundTarget: amount }))
                   }
-                }}
-                className="w-full px-3 py-2 text-sm font-bold text-slate-900 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white"
-              />
-              <span className="text-[11px] text-indigo-600 mt-1 block">
-                {formatIDR(formData.emergencyFundTarget)}
-              </span>
+                  className="w-full pl-10 pr-3 py-2 text-sm font-bold text-slate-900 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white"
+                />
+              </div>
             </div>
 
             <div>
-              <label className="text-slate-600 block mb-1 font-medium">
-                Dana Darurat Terkumpul Saat Ini (IDR)
+              <label
+                htmlFor="budget-currentEmergencyFund"
+                className="text-slate-600 block mb-1 font-medium"
+              >
+                Dana Darurat Terkumpul Saat Ini
               </label>
-              <input
-                type="number"
-                min="0"
-                step="1"
-                value={formData.currentEmergencyFund || ''}
-                onChange={(e) =>
-                  setFormData({
-                    ...formData,
-                    currentEmergencyFund: Math.max(0, Math.floor(Number(e.target.value) || 0)),
-                  })
-                }
-                onKeyDown={(e) => {
-                  if (e.key === 'ArrowUp') {
-                    e.preventDefault();
-                    setFormData((prev) => ({
-                      ...prev,
-                      currentEmergencyFund: (prev.currentEmergencyFund || 0) + 500000,
-                    }));
-                  } else if (e.key === 'ArrowDown') {
-                    e.preventDefault();
-                    setFormData((prev) => ({
-                      ...prev,
-                      currentEmergencyFund: Math.max(0, (prev.currentEmergencyFund || 0) - 500000),
-                    }));
+              <div className="relative">
+                <span className="absolute left-3 top-2 text-sm font-semibold text-slate-400">
+                  Rp
+                </span>
+                <AmountInput
+                  id="budget-currentEmergencyFund"
+                  value={formData.currentEmergencyFund}
+                  step={500000}
+                  onChange={(amount) =>
+                    setFormData((prev) => ({ ...prev, currentEmergencyFund: amount }))
                   }
-                }}
-                className="w-full px-3 py-2 text-sm font-bold text-slate-900 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white"
-              />
-              <span className="text-[11px] text-slate-500 mt-1 block">
-                {formatIDR(formData.currentEmergencyFund)}
-              </span>
+                  className="w-full pl-10 pr-3 py-2 text-sm font-bold text-slate-900 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white"
+                />
+              </div>
             </div>
           </div>
         </div>
@@ -222,7 +175,7 @@ export const BudgetSettingsView: React.FC<BudgetSettingsViewProps> = ({ settings
               <div className="text-xs font-bold text-blue-950">
                 Alokasi: {formatIDR(calculatedNeeds)}
               </div>
-              <p className="text-[11px] text-slate-500">
+              <p className="text-xs text-slate-500">
                 Sewa/KPR, listrik, air, groceries, transportasi, pendidikan wajib
               </p>
             </div>
@@ -246,7 +199,7 @@ export const BudgetSettingsView: React.FC<BudgetSettingsViewProps> = ({ settings
               <div className="text-xs font-bold text-pink-950">
                 Alokasi: {formatIDR(calculatedWants)}
               </div>
-              <p className="text-[11px] text-slate-500">
+              <p className="text-xs text-slate-500">
                 Kopi susu, kuliner akhir pekan, langganan film streaming, belanja fashion
               </p>
             </div>
@@ -272,7 +225,7 @@ export const BudgetSettingsView: React.FC<BudgetSettingsViewProps> = ({ settings
               <div className="text-xs font-bold text-emerald-950">
                 Alokasi: {formatIDR(calculatedSavings)}
               </div>
-              <p className="text-[11px] text-slate-500">
+              <p className="text-xs text-slate-500">
                 Reksadana, emas fisik, saham deviden, deposito, dana darurat
               </p>
             </div>

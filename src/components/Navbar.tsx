@@ -221,7 +221,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                         {userName || 'Pengguna FINA'}
                       </p>
                       {userEmail && (
-                        <p className="text-[11px] text-slate-500 truncate mt-0.5 font-mono whitespace-nowrap">
+                        <p className="text-xs text-slate-500 truncate mt-0.5 font-mono whitespace-nowrap">
                           {userEmail}
                         </p>
                       )}
@@ -235,7 +235,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                           Tersinkron
                         </span>
                       </div>
-                      <span className="text-[10px] text-slate-400 font-medium whitespace-nowrap flex items-center gap-1">
+                      <span className="text-[11px] text-slate-400 font-medium whitespace-nowrap flex items-center gap-1">
                         <CheckCircle2 className="w-3 h-3 text-emerald-600" />
                         Firestore
                       </span>
@@ -309,7 +309,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <span className="block text-xs font-bold text-slate-900 whitespace-nowrap group-hover:text-emerald-700">
                   Catat AI
                 </span>
-                <span className="block text-[10px] text-slate-400 whitespace-nowrap">
+                <span className="block text-[11px] text-slate-400 whitespace-nowrap">
                   Tulis kalimat bebas
                 </span>
               </div>
@@ -330,7 +330,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <span className="block text-xs font-bold text-slate-900 whitespace-nowrap group-hover:text-teal-700">
                   Scan Struk
                 </span>
-                <span className="block text-[10px] text-slate-400 whitespace-nowrap">
+                <span className="block text-[11px] text-slate-400 whitespace-nowrap">
                   Foto / unggah nota
                 </span>
               </div>
@@ -351,7 +351,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <span className="block text-xs font-bold text-slate-900 whitespace-nowrap group-hover:text-slate-950">
                   Tambah Manual
                 </span>
-                <span className="block text-[10px] text-slate-400 whitespace-nowrap">
+                <span className="block text-[11px] text-slate-400 whitespace-nowrap">
                   Isi formulir manual
                 </span>
               </div>
@@ -408,7 +408,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-500 animate-pulse ring-1 ring-white" />
                   )}
                 </div>
-                <span className="text-[10px] leading-tight mt-1 whitespace-nowrap truncate max-w-full">
+                <span className="text-[11px] leading-tight mt-1 whitespace-nowrap truncate max-w-full">
                   {item.label}
                 </span>
               </button>

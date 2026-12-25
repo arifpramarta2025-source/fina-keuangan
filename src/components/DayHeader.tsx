@@ -24,7 +24,7 @@ export const DayHeader: React.FC<DayHeaderProps> = ({ group, onOpen }) => {
         )}
         <div className="min-w-0 leading-tight">
           {weekday && <p className="text-xs font-semibold text-slate-700 truncate">{weekday}</p>}
-          <p className="text-[11px] text-slate-500">{heading.monthYear}</p>
+          <p className="text-xs text-slate-500">{heading.monthYear}</p>
         </div>
       </div>
 

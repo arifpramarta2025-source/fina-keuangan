@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { signInWithPopup, signOut } from 'firebase/auth';
 import { auth, googleProvider } from '../services/firebase';
 import { findMember } from '../utils/members';
-import { Bot, Shield, AlertCircle, Loader2, Sparkles, CheckCircle2 } from 'lucide-react';
+import { Bot, Shield, AlertCircle, Loader2, CheckCircle2 } from 'lucide-react';
+import { errorCode, errorMessage as thrownMessage } from '../utils/errors';
 
 interface LoginViewProps {
   onLoginSuccess: () => void;
@@ -31,11 +32,11 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
 
       // Successful authorized login
       onLoginSuccess();
-    } catch (error: any) {
+    } catch (error) {
       console.error('Google Sign In error:', error);
-      if (error?.code !== 'auth/popup-closed-by-user') {
+      if (errorCode(error) !== 'auth/popup-closed-by-user') {
         setErrorMessage(
-          error?.message || 'Gagal melakukan login dengan Google. Silakan coba kembali.'
+          thrownMessage(error) || 'Gagal melakukan login dengan Google. Silakan coba kembali.'
         );
       }
     } finally {
@@ -58,9 +59,6 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
           <div>
             <div className="flex items-center justify-center gap-2">
               <h1 className="text-2xl font-bold tracking-tight text-slate-900">FINA</h1>
-              <span className="text-[11px] font-semibold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                WPU FinAgent
-              </span>
             </div>
             <p className="text-xs text-slate-500 mt-1">
               Asisten Keuangan Pribadi Berbasis Gemini AI & Firebase Firestore
@@ -74,11 +72,11 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
             <Shield className="w-4 h-4 text-emerald-600" />
             <span>Akses Terenkripsi & Terproteksi</span>
           </div>
-          <p className="text-[11px] text-slate-500">
+          <p className="text-xs text-slate-500">
             Hanya email pemilik terdaftar yang memiliki izin membaca dan menulis buku kas di
             Firebase:
           </p>
-          <div className="font-mono text-[11px] font-bold text-emerald-700 bg-white px-2.5 py-1 rounded border border-slate-200 truncate">
+          <div className="font-mono text-xs font-bold text-emerald-700 bg-white px-2.5 py-1 rounded border border-slate-200 truncate">
             Hanya akun Andi dan Sari
           </div>
         </div>
@@ -129,7 +127,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
         </button>
 
         {/* Feature Highlights */}
-        <div className="pt-2 border-t border-slate-100 space-y-2 text-[11px] text-slate-500">
+        <div className="pt-2 border-t border-slate-100 space-y-2 text-xs text-slate-500">
           <div className="flex items-center gap-2">
             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
             <span>Tersinkronisasi otomatis di Cloud Firestore (Laptop & HP)</span>
@@ -142,7 +140,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
       </div>
 
       <footer className="mt-8 text-xs text-slate-500 text-center relative z-10">
-        FINA · WPU FinAgent © 2026. Data tersimpan di Google Cloud Firestore.
+        FINA © 2026. Data tersimpan di Google Cloud Firestore.
       </footer>
     </div>
   );

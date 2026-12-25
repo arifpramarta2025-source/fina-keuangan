@@ -4,6 +4,7 @@
  */
 
 import type { BackupDoc, BackupDocData, RestoreWrite } from './backup';
+import { withValidSetting } from './settingRules';
 import { FALLBACK_EXPENSE_CATEGORY, FALLBACK_INCOME_CATEGORY } from './constants';
 
 export const LEGACY_TRANSACTIONS_KEY = 'fina_wpu_transactions_v1';
@@ -98,10 +99,10 @@ function fingerprint(data: {
   return `${data.date}|${data.type}|${data.amount}|${merchant}`;
 }
 
-function hashText(text: string): string {
+function hashText(value: string): string {
   let hash = 5381;
-  for (let index = 0; index < text.length; index += 1) {
-    hash = (hash * 33 + text.charCodeAt(index)) % 4294967296;
+  for (let index = 0; index < value.length; index += 1) {
+    hash = (hash * 33 + value.charCodeAt(index)) % 4294967296;
   }
   return hash.toString(16);
 }
@@ -235,7 +236,9 @@ export function planLegacyImport(
     ? null
     : toBudgetData(options.legacyBudget, options.userId);
   if (budget) {
-    plan.writes.push({ collection: 'settings', id: 'budget', data: budget });
+    // Old figures may be outside what the rules accept, such as a share above 100.
+    const { data } = withValidSetting({ id: 'budget', data: budget });
+    plan.writes.push({ collection: 'settings', id: 'budget', data });
     plan.importsBudget = true;
   }
 

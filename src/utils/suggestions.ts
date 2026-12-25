@@ -88,3 +88,32 @@ export function matchSuggestions(
     .slice(0, limit)
     .map((entry) => entry.suggestion);
 }
+
+/**
+ * The 50/30/20 allocation this expense category was given most often, the latest one winning a
+ * tie. Null when the category has no history, so the form keeps what it already shows.
+ */
+export function usualClassification(
+  transactions: Transaction[],
+  category: string
+): BudgetClassification | null {
+  const seen = new Map<BudgetClassification, { count: number; latest: string }>();
+
+  for (const tx of transactions) {
+    if (tx.type !== 'expense' || tx.category !== category) continue;
+    const current = seen.get(tx.budgetClassification) ?? { count: 0, latest: '' };
+    seen.set(tx.budgetClassification, {
+      count: current.count + 1,
+      latest: tx.date > current.latest ? tx.date : current.latest,
+    });
+  }
+
+  let best: BudgetClassification | null = null;
+  for (const [classification, { count, latest }] of seen) {
+    const top = best ? seen.get(best)! : null;
+    if (!top || count > top.count || (count === top.count && latest > top.latest)) {
+      best = classification;
+    }
+  }
+  return best;
+}

@@ -48,6 +48,8 @@ export const MAX_NAME_LENGTH = 40;
 const MAX_CATEGORIES = 60;
 const MAX_SUBCATEGORIES = 40;
 const MAX_ALIASES = 10;
+// Matching control characters is the point: a name must not carry them.
+// eslint-disable-next-line no-control-regex
 const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/;
 
 const PALETTE = [

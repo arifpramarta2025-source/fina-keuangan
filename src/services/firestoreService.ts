@@ -33,6 +33,7 @@ export {
   addTransactionToFirestore,
   countOlderTransactions,
   deleteTransactionFromFirestore,
+  deleteTransactionsInBatches,
   fetchEveryTransaction,
   fetchOlderTransactions,
   fetchReceiptImage,

@@ -1,93 +1,121 @@
 // Voice input in Catat AI, with a simulated SpeechRecognition.
-import { open, get, wipe, chromium, OUT } from '../helpers.mjs';
+import {
+  chromium,
+  openPage,
+  wipe,
+  countTransactions,
+  step,
+  finish,
+  OUT,
+  PHONE,
+} from '../helpers.mjs';
 import assert from 'assert';
-const S = OUT;
-const fake = `(()=>{class R{constructor(){window.__rec=this}start(){window.__started=(window.__started||0)+1;if(window.__startError)setTimeout(()=>{this.onerror({error:window.__startError});this.onend()},10)}stop(){this.onend&&this.onend()}abort(){window.__aborted=true;this.onerror&&this.onerror({error:'aborted'});this.onend&&this.onend()}}
-window.webkitSpeechRecognition=R;window.SpeechRecognition=R;window.__say=(parts)=>{window.__rec.onresult({results:parts.map(t=>[{transcript:t}])})}})()`;
-const b = await chromium.launch();
-const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
-await ctx.addInitScript(fake);
-const p = await ctx.newPage();
-const errs = [];
-p.on('pageerror', (e) => errs.push(e.message));
-await p.goto('http://localhost:5199/');
-await p.waitForFunction(() => window.__auth?.currentUser, null, { timeout: 60000 });
-await p.locator('nav button:visible', { hasText: 'Dashboard' }).first().waitFor();
-await wipe(p);
-const openModal = async () => {
-  await p.locator('div.fixed.bottom-20 button:visible').last().click();
-  await p.waitForTimeout(250);
-  await p
+
+/**
+ * Stands in for the browser's speech recognition. The test speaks through window.__say(),
+ * and reads back what the app did through window.__started and window.__aborted.
+ * Setting window.__startError makes the microphone fail the way a denied permission does.
+ */
+const FAKE_SPEECH = `(() => {
+  class FakeRecognition {
+    constructor() {
+      window.__rec = this;
+    }
+    start() {
+      window.__started = (window.__started || 0) + 1;
+      if (window.__startError) {
+        setTimeout(() => {
+          this.onerror({ error: window.__startError });
+          this.onend();
+        }, 10);
+      }
+    }
+    stop() {
+      this.onend && this.onend();
+    }
+    abort() {
+      window.__aborted = true;
+      this.onerror && this.onerror({ error: 'aborted' });
+      this.onend && this.onend();
+    }
+  }
+  window.webkitSpeechRecognition = FakeRecognition;
+  window.SpeechRecognition = FakeRecognition;
+  window.__say = (parts) => {
+    window.__rec.onresult({ results: parts.map((text) => [{ transcript: text }]) });
+  };
+})()`;
+
+/** A browser without speech recognition at all. */
+const NO_SPEECH = `
+  Object.defineProperty(window, 'webkitSpeechRecognition', { value: undefined });
+  Object.defineProperty(window, 'SpeechRecognition', { value: undefined });
+`;
+
+const browser = await chromium.launch();
+const { page, errors } = await openPage(browser, { viewport: PHONE, initScript: FAKE_SPEECH });
+
+const waitForApp = (target = page) =>
+  target.locator('nav button:visible', { hasText: 'Dashboard' }).first().waitFor();
+const openCatatAi = async (target = page) => {
+  await target.locator('div.fixed.bottom-20 button:visible').last().click();
+  await target.waitForTimeout(250);
+  await target
     .locator('div.fixed.bottom-20 button:visible', { hasText: /Catat AI/ })
     .first()
     .click();
-  await p.getByLabel('Catat dengan suara').waitFor();
 };
-await openModal();
-await p.getByLabel('Catat dengan suara').click();
-await p.getByText('Mendengarkan').waitFor();
-await p.screenshot({ path: S + '/voice-listening.png' });
-await p.evaluate(() => {
-  __say(['beli kopi dua puluh']);
-});
-assert.equal(await p.locator('textarea').inputValue(), 'beli kopi dua puluh');
-await p.evaluate(() => {
-  __say(['beli kopi dua puluh lima ribu pakai qris']);
-});
-assert.equal(await p.locator('textarea').inputValue(), 'beli kopi dua puluh lima ribu pakai qris');
-await p.getByLabel('Berhenti mendengarkan').click();
-await p
-  .getByText(/Rp\s?25\.000/)
-  .first()
-  .waitFor({ timeout: 12000 });
-await p.screenshot({ path: S + '/voice-draft.png' });
-const count = await p.evaluate(
-  async () =>
-    (await __fs.getDocs(__fs.collection(__db, 'users', __auth.currentUser.uid, 'transactions')))
-      .size
+const say = (sentence) => page.evaluate((sentence) => window.__say([sentence]), sentence);
+const microphone = page.getByLabel('Catat dengan suara');
+
+await waitForApp();
+await wipe(page);
+
+step('Speech fills the text box as it arrives, then becomes a draft, never a saved record');
+await openCatatAi();
+await microphone.click();
+await page.getByText('Mendengarkan').waitFor();
+await page.screenshot({ path: `${OUT}/voice-listening.png` });
+await say('beli kopi dua puluh');
+assert.equal(await page.locator('textarea').inputValue(), 'beli kopi dua puluh');
+await say('beli kopi dua puluh lima ribu pakai qris');
+assert.equal(
+  await page.locator('textarea').inputValue(),
+  'beli kopi dua puluh lima ribu pakai qris'
 );
-assert.equal(count, 0, 'tidak simpan otomatis');
-console.log('voice to draft ok, no autosave');
-// close while listening must not parse
-await p.reload();
-await p.locator('nav button:visible', { hasText: 'Dashboard' }).first().waitFor();
-await openModal();
-await p.getByLabel('Catat dengan suara').click();
-await p.evaluate(() => {
-  __say(['beli sesuatu 5000']);
-});
-await p.locator('.fixed.inset-0 button').first().click();
-await p.waitForTimeout(300);
-assert.equal(await p.evaluate(() => window.__aborted), true);
-console.log('cancel on close ok');
-// permission denied
-await p.reload();
-await p.locator('nav button:visible', { hasText: 'Dashboard' }).first().waitFor();
-await openModal();
-await p.evaluate(() => {
+await page.getByLabel('Berhenti mendengarkan').click();
+await page.locator('#tx-amount').waitFor({ timeout: 12000 });
+assert.equal(await page.locator('#tx-amount').inputValue(), '25.000');
+await page.screenshot({ path: `${OUT}/voice-draft.png` });
+assert.equal(await countTransactions(page), 0, 'tidak simpan otomatis');
+
+step('Closing the pop up while listening cancels instead of parsing');
+await page.reload();
+await waitForApp();
+await openCatatAi();
+await microphone.click();
+await say('beli sesuatu 5000');
+await page.locator('.fixed.inset-0 button').first().click();
+await page.waitForTimeout(300);
+assert.equal(await page.evaluate(() => window.__aborted), true);
+
+step('A denied microphone permission is explained');
+await page.reload();
+await waitForApp();
+await openCatatAi();
+await page.evaluate(() => {
   window.__startError = 'not-allowed';
 });
-await p.getByLabel('Catat dengan suara').click();
-await p.getByText('Izin mikrofon ditolak').waitFor();
-assert.equal(await p.getByText('Mendengarkan').count(), 0);
-console.log('permission denied ok');
-// unsupported browser hides mic
-const ctx2 = await b.newContext({ viewport: { width: 390, height: 844 } });
-await ctx2.addInitScript(
-  `delete window.webkitSpeechRecognition;delete window.SpeechRecognition;Object.defineProperty(window,'webkitSpeechRecognition',{value:undefined});Object.defineProperty(window,'SpeechRecognition',{value:undefined})`
-);
-const q = await ctx2.newPage();
-await q.goto('http://localhost:5199/');
-await q.waitForFunction(() => window.__auth?.currentUser, null, { timeout: 60000 });
-await q.locator('nav button:visible', { hasText: 'Dashboard' }).first().waitFor();
-await q.locator('div.fixed.bottom-20 button:visible').last().click();
-await q.waitForTimeout(250);
-await q
-  .locator('div.fixed.bottom-20 button:visible', { hasText: /Catat AI/ })
-  .first()
-  .click();
-await q.locator('textarea').waitFor();
-assert.equal(await q.getByLabel('Catat dengan suara').count(), 0);
-console.log('unsupported hides mic ok', errs);
-await wipe(p);
-await b.close();
+await microphone.click();
+await page.getByText('Izin mikrofon ditolak').waitFor();
+assert.equal(await page.getByText('Mendengarkan').count(), 0);
+
+step('A browser without speech recognition shows no microphone button');
+const silent = await openPage(browser, { viewport: PHONE, initScript: NO_SPEECH });
+await waitForApp(silent.page);
+await openCatatAi(silent.page);
+await silent.page.locator('textarea').waitFor();
+assert.equal(await silent.page.getByLabel('Catat dengan suara').count(), 0);
+
+await wipe(page);
+await finish(browser, errors);
