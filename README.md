@@ -3,8 +3,8 @@
 Aplikasi keuangan pribadi untuk mencatat pemasukan dan pengeluaran, dengan bantuan AI untuk
 membaca kalimat, suara, dan foto struk. Fina dipakai bersama oleh dua akun pada satu buku kas.
 
-Fina diturunkan dari [wpu-finagent](https://github.com/sandhikagalih/wpu-finagent) karya
-Sandhika Galih (Web Programming Unpas), lalu dikembangkan lebih jauh.
+Fina terinspirasi dari [wpu-finagent](https://github.com/sandhikagalih/wpu-finagent) karya
+Sandhika Galih (Web Programming Unpas).
 
 ## Tentang repo ini
 
@@ -199,3 +199,8 @@ Yang diubah dari aslinya hanya judul dan ikon di `index.html`, pemeriksaan tipe 
 `tsconfig.json`, dan pemisahan berkas library di `vite.config.ts`.
 `firebase-blueprint.json` belum menggambarkan buku kas bersama dan Log Aktivitas.
 `firebase-applet-config.json` di repo ini hanya berisi contoh dan harus diisi sendiri.
+
+## Lisensi
+
+MIT (lihat [LICENSE](LICENSE)). Anda bebas memakai, mengubah, dan membagikan kode ini, termasuk untuk
+keperluan komersial, selama pemberitahuan hak cipta dan lisensinya disertakan.
