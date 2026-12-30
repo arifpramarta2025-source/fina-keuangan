@@ -56,7 +56,7 @@ export const AppFooter: React.FC = () => (
       <div className="flex flex-wrap items-center justify-center gap-x-2 text-center">
         <span className="font-semibold text-slate-800">FINA</span>
         <span>·</span>
-        <span>Diturunkan dari WPU FinAgent karya Sandhika Galih</span>
+        <span>Terinspirasi dari WPU FinAgent karya Sandhika Galih</span>
       </div>
       <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-center text-slate-400">
         <span>Powered by Google Gemini & Firebase Firestore</span>
